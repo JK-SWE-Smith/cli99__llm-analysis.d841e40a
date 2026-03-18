@@ -1071,7 +1071,7 @@ class LLMAnalysis:
 
         weight_memory = (self.get_num_params_per_layer_attn() *
                          self.dtype_config.weight_bits / BITS_PER_BYTE)
-        weight_memory_latency = (weight_memory / tp_size /
+        weight_memory_latency = (weight_memory /
                                  (self.get_gpu_hbm_bandwidth() * 10**9))
 
         activation_memory = self.get_activation_memory_per_layer_attn(
