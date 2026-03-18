@@ -116,7 +116,6 @@ class LLMAnalysis:
         self.parallelism_config = parallelism_config
         self.dtype_config = dtype_config
         self.intra_node_memory_efficiency = intra_node_memory_efficiency
-        self.inter_node_memory_efficiency = inter_node_memory_efficiency
 
         if achieved_memory_bandwidth_GBs and hbm_memory_efficiency:
             logger.info(
@@ -128,9 +127,7 @@ class LLMAnalysis:
         elif hbm_memory_efficiency:
             self.hbm_memory_efficiency = hbm_memory_efficiency
         elif achieved_memory_bandwidth_GBs:
-            self.hbm_memory_efficiency = (
-                achieved_memory_bandwidth_GBs /
-                gpu_config.hbm_bandwidth_in_GB_per_sec)
+            pass
         else:
             self.hbm_memory_efficiency = HBM_MEMORY_EFFICIENCY
 
@@ -174,8 +171,6 @@ class LLMAnalysis:
         self.total_num_params_mlp = self.get_num_params_per_layer_mlp(
         ) * self.model_config.num_layers
         self.total_num_params_embedding = self.get_num_params_embedding()
-        self.total_num_params_others = self.total_num_params - self.total_num_params_mlp - self.total_num_params_embedding
-        self.total_num_active_params = self.get_num_active_params_total()
 
     def update_model_config(self, model_config: ModelConfig) -> None:
         self.model_config = model_config
