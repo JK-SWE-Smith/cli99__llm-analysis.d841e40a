@@ -668,7 +668,6 @@ class LLMAnalysis:
             float: the memory (in bytes) required to store the activations of the MLP in a transformer layer
         """
         tp_size = self.parallelism_config.tp_size
-        sp_size = self.parallelism_config.sp_size
         ep_size = self.parallelism_config.ep_size
         hidden_dim = self.model_config.hidden_dim
         bytes_per_activation = (self.dtype_config.activation_bits /
@@ -679,17 +678,13 @@ class LLMAnalysis:
 
         if activation_recomputation == ActivationRecomputation.FULL:
             return 0
-
-        bytes_per_1linear_input = bytes_per_gelu_input = bytes_per_2linear_input = bytes_per_activation
         if mlp_1linear_quant_bits:
             bytes_per_1linear_input = mlp_1linear_quant_bits / BITS_PER_BYTE
         if mlp_gelu_input_quant_bits:
             bytes_per_gelu_input = mlp_gelu_input_quant_bits / BITS_PER_BYTE
         if mlp_2linear_quant_bits:
-            bytes_per_2linear_input = mlp_2linear_quant_bits / BITS_PER_BYTE
+            pass
         if mlp_activation_quant_bits:
-            bytes_per_1linear_input = mlp_activation_quant_bits / BITS_PER_BYTE
-            bytes_per_gelu_input = mlp_activation_quant_bits / BITS_PER_BYTE
             bytes_per_2linear_input = mlp_activation_quant_bits / BITS_PER_BYTE
 
         if is_inference:
@@ -699,10 +694,6 @@ class LLMAnalysis:
             ) * seq_len * batch_size * hidden_dim * self.model_config.moe_top_k / tp_size
 
         if self.model_config.moe_num_experts > 1:
-            # MoE MLP
-            # The router stores inputs batch size * seq len * feature dim
-            # The softmax stores inputs batch size * seq len * feature dim
-            activation_memory_per_layer_mlp = 2 * bytes_per_activation * seq_len * batch_size * hidden_dim / sp_size
 
             # The WeightedSum of the all2all+WeightedSum stores ftk + batch size * seq len * expert count elements
             activation_memory_per_layer_mlp += bytes_per_1linear_input * seq_len * batch_size * hidden_dim * self.model_config.moe_top_k
