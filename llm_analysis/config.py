@@ -44,41 +44,53 @@ class EnhancedJSONEncoder(json.JSONEncoder):
 
 @dataclass
 class ModelConfig:
-    name: str  # model config name
-    num_layers: int  # number of transformer layers (blocks)
-    n_head: int  # number of attention heads
-    hidden_dim: int  # hidden dimension
-    vocab_size: int  # vocabulary size
-    max_seq_len: int = None  # max sequence length
-    num_key_value_heads: int = None  # the number of key value heads implementing Grouped Query Attention (GQA), If it is not specified, will default to n_head. If `num_key_value_heads=num_attention_heads`, the model will use Multi Head Attention (MHA), if `num_key_value_heads=1 the model will use Multi Query Attention (MQA) otherwise GQA is used. See https://github.com/huggingface/transformers/blob/main/src/transformers/models/llama/configuration_llama.py for details
-    num_key_value_groups: int = None  # number of key value groups for GQA
-    ffn_embed_dim: int = (
-        None  # hidden dimension of FFN, default to 4 * hidden_dim
-    )
+    name: str
+    num_layers: int
+    n_head: int
+    hidden_dim: int
+    vocab_size: int
+    max_seq_len: int = None
+    num_key_value_heads: int = None
+    num_key_value_groups: int = None
+    ffn_embed_dim: int = None
     expansion_ratio: float = None
-    model_type: str = (
-        None  # model type as tagged on Hugging Face (e.g., gpt2, opt, llama.)
-    )
-    moe_num_experts: int = 1  # number of experts for mixture of experts model
-    moe_top_k: int = 1  # top k experts for mixture of experts model
-    mlp_gated_linear_units: bool = False  # whether to use gated linear units for MLP
+    model_type: str = None
+    moe_num_experts: int = 1
+    moe_top_k: int = 1
+    mlp_gated_linear_units: bool = False
 
     def __post_init__(self):
-        if self.ffn_embed_dim is None and self.expansion_ratio is None:
-            self.ffn_embed_dim = self.hidden_dim * 4
-            self.expansion_ratio = 4
-        elif self.ffn_embed_dim is None:
-            self.ffn_embed_dim = self.hidden_dim * self.expansion_ratio
-        elif self.expansion_ratio is None:
-            self.expansion_ratio = self.ffn_embed_dim / self.hidden_dim
-
-        if self.num_key_value_heads is None:
-            self.num_key_value_heads = self.n_head
-        assert self.n_head % self.num_key_value_heads == 0, f"n_head ({self.n_head}) must be divisible by num_key_value_heads ({self.num_key_value_heads})"
-        self.num_key_value_groups = self.n_head / self.num_key_value_heads
+        """TODO: Implement this function"""
+        # Compute expansion_ratio if ffn_embed_dim and hidden_dim are available
+        if self.ffn_embed_dim is not None and self.hidden_dim is not None:
+            if self.expansion_ratio is None:
+                self.expansion_ratio = self.ffn_embed_dim / self.hidden_dim
+        
+        # Compute num_key_value_groups if num_key_value_heads and n_head are available
+        if self.num_key_value_heads is not None and self.n_head is not None:
+            if self.num_key_value_groups is None:
+                self.num_key_value_groups = self.n_head // self.num_key_value_heads
 
     def __str__(self):
-        return dataclasses.asdict(self).__str__()
+        """TODO: Implement this function"""
+        return (
+            f"ModelConfig("
+            f"name={self.name}, "
+            f"num_layers={self.num_layers}, "
+            f"n_head={self.n_head}, "
+            f"hidden_dim={self.hidden_dim}, "
+            f"vocab_size={self.vocab_size}, "
+            f"max_seq_len={self.max_seq_len}, "
+            f"num_key_value_heads={self.num_key_value_heads}, "
+            f"num_key_value_groups={self.num_key_value_groups}, "
+            f"ffn_embed_dim={self.ffn_embed_dim}, "
+            f"expansion_ratio={self.expansion_ratio}, "
+            f"model_type={self.model_type}, "
+            f"moe_num_experts={self.moe_num_experts}, "
+            f"moe_top_k={self.moe_top_k}, "
+            f"mlp_gated_linear_units={self.mlp_gated_linear_units}"
+            f")"
+        )
 
 
 @dataclass
