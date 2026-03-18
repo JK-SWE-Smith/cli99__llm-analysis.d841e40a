@@ -1583,18 +1583,8 @@ class LLMAnalysis:
 
         logger.info(f"\n{'Analysis'.center(PRINT_LINE_WIDTH, '-')}")
 
-        if kv_cache_dtype_bytes is None:
-            kv_cache_dtype_bytes = (self.dtype_config.activation_bits /
-                                    BITS_PER_BYTE)
-            logger.info(
-                "kv_cache_dtype_bytes not specified, setting to the same as"
-                f" the activation data type : {kv_cache_dtype_bytes}")
-
         num_layers_per_gpu = int(self.model_config.num_layers /
                                  self.parallelism_config.pp_size)
-        if self.model_config.num_layers % self.parallelism_config.pp_size:
-            logger.info(
-                "num_layers not be divisible by pp_size, taking the floor")
 
         weight_memory_embedding_per_gpu = self.get_memory_embedding(ds_zero)
         weight_memory_layers_per_gpu, weight_memory_attn_per_gpu, weight_memory_mlp_per_gpu, weight_memory_layernorm_per_gpu = [
@@ -1678,82 +1668,6 @@ class LLMAnalysis:
             layernorm_dtype_bytes=layernorm_dtype_bytes,
             breakdown_prefix="prefill_",
         )
-
-        if use_kv_cache:
-            if (batch_size_per_gpu *
-                (seq_len + num_tokens_to_generate) < self.get_pivot()):
-                logger.warning(
-                    "kv_cache is only useful when batch_size *"
-                    " (seq+num_tokens_to_generate)"
-                    f" ({batch_size_per_gpu * (seq_len+num_tokens_to_generate)}) is larger"
-                    f" than ({round(self.get_pivot(), 3)}), which is the pivot"
-                    " point")
-            kv_cache_memory_per_gpu = self.get_memory_kv_cache_per_layer(
-                batch_size_per_gpu,
-                seq_len + num_tokens_to_generate,
-                kv_cache_dtype_bytes=kv_cache_dtype_bytes,
-            ) * num_layers_per_gpu
-
-            # load and store kv cache
-            kv_cache_latency = (2 * kv_cache_memory_per_gpu /
-                                (self.get_gpu_hbm_bandwidth() * 10**9))
-
-            decode_activation_memory_per_layer = self.get_activation_memory_per_layer(
-                batch_size_per_gpu,
-                1,
-                is_inference=True,
-                layernorm_dtype_bytes=layernorm_dtype_bytes,
-            )
-            decode_activation_memory_output_embedding = self.get_activation_memory_output_embedding(
-                batch_size_per_gpu, 1)
-            decode_activation_memory_per_gpu = max(
-                decode_activation_memory_per_layer,
-                decode_activation_memory_output_embedding)
-
-            logger.info(
-                "kv_cache_memory_per_gpu:"
-                f" {_num_to_string(kv_cache_memory_per_gpu)}B,"
-                " decode_activation_memory_per_gpu:"
-                f" {_num_to_string(decode_activation_memory_per_gpu)}B")
-
-            decode_max_batch_size_per_gpu = int(
-                memory_left /
-                ((decode_activation_memory_per_gpu + kv_cache_memory_per_gpu) /
-                 batch_size_per_gpu))
-            assert memory_left > (
-                kv_cache_memory_per_gpu + decode_activation_memory_per_gpu
-            ), ("kv_cache and activation memory with batch_size_per_gpu ="
-                f" {batch_size_per_gpu} is too large to fit in GPU memory"
-                " (requiring"
-                f" {_num_to_string((kv_cache_memory_per_gpu + decode_activation_memory_per_gpu))}B),"
-                " memory_left after fitting in model weights:"
-                f" {_num_to_string(memory_left)}B,"
-                " decode_max_batch_size_per_gpu:"
-                f" {decode_max_batch_size_per_gpu}")
-        else:
-            decode_max_batch_size_per_gpu = int(
-                memory_left / prefill_activation_memory_batch_size_1)
-            logger.info("decode_activation_memory_batch_size_1:"
-                        f" {prefill_activation_memory_batch_size_1},"
-                        " decode_max_batch_size_per_gpu:"
-                        f" {decode_max_batch_size_per_gpu}")
-
-            assert batch_size_per_gpu <= decode_max_batch_size_per_gpu, (
-                f"batch_size_per_gpu {batch_size_per_gpu} is too large to fit"
-                " in GPU memory, decode_max_batch_size_per_gpu:"
-                f" {decode_max_batch_size_per_gpu}")
-
-            decode_activation_memory_per_layer = (
-                self.get_activation_memory_per_layer(
-                    batch_size_per_gpu,
-                    seq_len + num_tokens_to_generate,
-                    is_inference=True,
-                    layernorm_dtype_bytes=layernorm_dtype_bytes,
-                ))
-            decode_activation_memory_per_gpu = (
-                decode_activation_memory_per_layer)
-            kv_cache_memory_per_gpu = 0
-            kv_cache_latency = 0
 
         decode_num_flops_fwd_total = self.get_num_flops_fwd_total(
             batch_size_per_gpu,
