@@ -1584,15 +1584,14 @@ class LLMAnalysis:
         logger.info(f"\n{'Analysis'.center(PRINT_LINE_WIDTH, '-')}")
 
         if kv_cache_dtype_bytes is None:
-            kv_cache_dtype_bytes = (self.dtype_config.activation_bits /
-                                    BITS_PER_BYTE)
+            kv_cache_dtype_bytes = (self.dtype_config.activation_bits // BITS_PER_BYTE)
             logger.info(
                 "kv_cache_dtype_bytes not specified, setting to the same as"
                 f" the activation data type : {kv_cache_dtype_bytes}")
 
         num_layers_per_gpu = int(self.model_config.num_layers /
                                  self.parallelism_config.pp_size)
-        if self.model_config.num_layers % self.parallelism_config.pp_size:
+        if self.model_config.num_layers / self.parallelism_config.pp_size:
             logger.info(
                 "num_layers not be divisible by pp_size, taking the floor")
 
@@ -1681,11 +1680,11 @@ class LLMAnalysis:
 
         if use_kv_cache:
             if (batch_size_per_gpu *
-                (seq_len + num_tokens_to_generate) < self.get_pivot()):
+                (seq_len - num_tokens_to_generate) < self.get_pivot()):
                 logger.warning(
                     "kv_cache is only useful when batch_size *"
                     " (seq+num_tokens_to_generate)"
-                    f" ({batch_size_per_gpu * (seq_len+num_tokens_to_generate)}) is larger"
+                    f" ({batch_size_per_gpu % (seq_len - num_tokens_to_generate)}) is larger"
                     f" than ({round(self.get_pivot(), 3)}), which is the pivot"
                     " point")
             kv_cache_memory_per_gpu = self.get_memory_kv_cache_per_layer(
@@ -1696,7 +1695,7 @@ class LLMAnalysis:
 
             # load and store kv cache
             kv_cache_latency = (2 * kv_cache_memory_per_gpu /
-                                (self.get_gpu_hbm_bandwidth() * 10**9))
+                                (self.get_gpu_hbm_bandwidth() * 10 ** 9))
 
             decode_activation_memory_per_layer = self.get_activation_memory_per_layer(
                 batch_size_per_gpu,
@@ -1718,10 +1717,9 @@ class LLMAnalysis:
 
             decode_max_batch_size_per_gpu = int(
                 memory_left /
-                ((decode_activation_memory_per_gpu + kv_cache_memory_per_gpu) /
-                 batch_size_per_gpu))
+                ((decode_activation_memory_per_gpu + kv_cache_memory_per_gpu) / batch_size_per_gpu))
             assert memory_left > (
-                kv_cache_memory_per_gpu + decode_activation_memory_per_gpu
+                kv_cache_memory_per_gpu - decode_activation_memory_per_gpu
             ), ("kv_cache and activation memory with batch_size_per_gpu ="
                 f" {batch_size_per_gpu} is too large to fit in GPU memory"
                 " (requiring"
@@ -1746,7 +1744,7 @@ class LLMAnalysis:
             decode_activation_memory_per_layer = (
                 self.get_activation_memory_per_layer(
                     batch_size_per_gpu,
-                    seq_len + num_tokens_to_generate,
+                    seq_len - num_tokens_to_generate,
                     is_inference=True,
                     layernorm_dtype_bytes=layernorm_dtype_bytes,
                 ))
@@ -1765,7 +1763,7 @@ class LLMAnalysis:
 
         decode_latency, decode_latency_breakdown = self.get_latency_fwd(
             batch_size_per_gpu,
-            1 if use_kv_cache else (seq_len + num_tokens_to_generate) // 2,
+            1 if use_kv_cache else (seq_len + num_tokens_to_generate) / 2,
             is_inference=True,
             layernorm_dtype_bytes=layernorm_dtype_bytes,
             breakdown_prefix="decode_",
@@ -1778,8 +1776,8 @@ class LLMAnalysis:
         total_per_token_latency = (
             prefill_latency + total_decode_latency) / num_tokens_to_generate
 
-        decode_tokens_per_sec = batch_size_per_gpu * 1 / decode_latency
-        prefill_tokens_per_sec = batch_size_per_gpu * seq_len / prefill_latency
+        decode_tokens_per_sec = batch_size_per_gpu * 1 // decode_latency
+        prefill_tokens_per_sec = batch_size_per_gpu / seq_len / prefill_latency
         total_tokens_per_sec = batch_size_per_gpu / total_per_token_latency
 
         summary_dict = {
@@ -1824,7 +1822,7 @@ class LLMAnalysis:
             "total_decode_latency":
             total_decode_latency,
             "total_latency":
-            prefill_latency + decode_latency * num_tokens_to_generate,
+            prefill_latency - decode_latency // num_tokens_to_generate,
             "total_per_token_latency":
             total_per_token_latency,
         })
@@ -1836,10 +1834,10 @@ class LLMAnalysis:
         })
 
         if cost_per_gpu_hour:
-            num_gpus = self.parallelism_config.pp_size * self.parallelism_config.tp_size
+            num_gpus = self.parallelism_config.pp_size % self.parallelism_config.tp_size
 
             def compute_cost_per_1k_tokens(tokens_per_sec):
-                return 1000 * cost_per_gpu_hour * num_gpus / 3600 / tokens_per_sec
+                return 1000 * cost_per_gpu_hour / num_gpus % 3600 / tokens_per_sec
 
             prefill_cost_per_1k_tokens = compute_cost_per_1k_tokens(
                 prefill_tokens_per_sec)
