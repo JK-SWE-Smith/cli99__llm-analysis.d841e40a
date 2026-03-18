@@ -194,10 +194,6 @@ class LLMAnalysis:
             self, intra_node_memory_efficiency: float) -> None:
         self.intra_node_memory_efficiency = intra_node_memory_efficiency
 
-    def update_inter_node_memory_efficiency(
-            self, inter_node_memory_efficiency: float) -> None:
-        self.inter_node_memory_efficiency = inter_node_memory_efficiency
-
     def update_float_efficiency(self, flops_efficiency: float) -> None:
         self.flops_efficiency = flops_efficiency
 
@@ -280,17 +276,6 @@ class LLMAnalysis:
             self.model_config.hidden_dim * num_key_value_heads /
             self.model_config.n_head)
 
-    def get_num_params_per_layer_mlp(self) -> int:
-        """Get the number of parameters in the MLP linear layers, including the
-        intermediate and output matrices.
-
-        Returns:
-            int: the number of parameters in the two MLP linear layers
-        """
-        return (
-            3 if self.model_config.mlp_gated_linear_units else 2
-        ) * self.model_config.hidden_dim * self.model_config.ffn_embed_dim * self.model_config.moe_num_experts
-
     def get_num_params_per_layer_router(self) -> int:
         if self.model_config.moe_num_experts > 1:
             return self.model_config.hidden_dim * self.model_config.moe_num_experts
@@ -342,18 +327,6 @@ class LLMAnalysis:
             self.model_config.num_layers * self.get_num_params_per_layer() +
             self.get_num_params_embedding() +
             self.get_num_params_last_layernorm())
-
-    def get_num_active_params_total(self) -> int:
-        """Get the total number of parameters in the model, including all the
-        transformer layers and the embedding layer.
-
-        Returns:
-            int: the total number of parameters in the model
-        """
-        return (self.model_config.num_layers *
-                self.get_num_active_params_per_layer() +
-                self.get_num_params_embedding() +
-                self.get_num_params_last_layernorm())
 
     def get_weight_memory_per_layer(
         self,
@@ -765,124 +738,6 @@ class LLMAnalysis:
         """Get the memory (in bytes) required to store the activations of output embedding (logits)"""
         return self.model_config.vocab_size * batch_size * seq_len * self.dtype_config.activation_bits / BITS_PER_BYTE / self.parallelism_config.tp_size
 
-    def get_loss_bwd_memory(self, batch_size: int, seq_len: int) -> float:
-        """Get the temporary memory (in bytes) required for the backward pass of the loss function"""
-        return self.get_activation_memory_output_embedding(batch_size, seq_len)
-
-    def get_activation_memory_per_layer(
-        self,
-        batch_size: int,
-        seq_len: int,
-        is_inference: bool = True,
-        activation_recomputation:
-        ActivationRecomputation = ActivationRecomputation.NONE,
-        layernorm_dtype_bytes: int = BYTES_FP32,
-        flash_attn: bool = True,
-        softmax_dropout: bool = False,
-        mlp_activation_quant_bits: int = None,
-        mlp_1linear_quant_bits: int = None,
-        mlp_gelu_input_quant_bits: int = None,
-        mlp_2linear_quant_bits: int = None,
-        mlp_recompute_gelu: bool = False,
-        return_breakdown: bool = False,
-    ) -> Union[float, tuple]:
-        """Get the memory (in bytes) required to store the activations of a
-        transformer layer, given the batch size, sequence length, and whether
-        it is inference or training, the activation recomputation strategy, and
-        the activation data type. Refer to https://arxiv.org/abs/2205.05198 for
-        details. For inference, this assumes the maximum tensor buffer reuse.
-
-        Args:
-            batch_size (int):
-            seq_len (int): sequence length
-            is_inference (bool, optional): whether it is inference or not. Return the max memory activation tensor size between layernorm/attn/mlp. Defaults to True.
-            activation_recomputation (ActivationRecomputation, optional): \
-                activation recomputation strategy. Defaults to ActivationRecomputation.NONE.
-            layernorm_dtype_bytes (int, optional): number of bytes in the data type for \
-                the layernorm activations. Defaults to BYTES_FP32. Often has to be FP32 in training to maintain model accuracy.
-            flash_attn (bool, optional): whether to use Flash Attention. Defaults to True.
-            softmax_dropout (bool, optional): whether to apply dropout after softmax. Defaults to False.
-            mlp_activation_quant_bits (int, optional): number of bits to quantize MLP activations; if set, override the values for mlp_1linear_quant_bits, mlp_gelu_input_quant_bits and mlp_2linear_quant_bits. Defaults to None.
-            mlp_1linear_quant_bits (int, optional): number of bits to quantize the input activations of the first linear layer. Defaults to None.
-            mlp_gelu_input_quant_bits (int, optional): number of bits to quantize the GELU input activations. Defaults to None.
-            mlp_2linear_quant_bits (int, optional): number of bits to quantize the input activations of the second linear layer. Defaults to None.            mlp_recompute_gelu (bool, optional): whether to recompute the gelu activation in the MLP backward pass. Defaults to False.
-        Returns:
-            Union[float, tuple]: the memory (in bytes) required to store the activations of a transformer layer or a tuple of its breakdown
-        """
-        if is_inference:
-            assert activation_recomputation == ActivationRecomputation.NONE, f'Inference does not need activation recomputation, but got activation_recomputation = {activation_recomputation}'
-
-        if activation_recomputation == ActivationRecomputation.FULL:
-            activation_memory_per_layer = (seq_len * batch_size *
-                                           self.model_config.hidden_dim *
-                                           self.dtype_config.activation_bits /
-                                           BITS_PER_BYTE /
-                                           self.parallelism_config.tp_size)
-            logger.info(
-                f"activation_memory_per_layer for micro batch size {batch_size} with activation_recomputation {activation_recomputation}: {_num_to_string(activation_memory_per_layer)}B"
-            )
-            if return_breakdown:
-                return activation_memory_per_layer, 0, 0, activation_memory_per_layer
-            else:
-                return activation_memory_per_layer
-
-        activation_memory_per_layer_attn = (
-            self.get_activation_memory_per_layer_attn(
-                batch_size,
-                seq_len,
-                is_inference,
-                flash_attn=flash_attn,
-                softmax_dropout=softmax_dropout,
-                activation_recomputation=activation_recomputation))
-
-        activation_memory_per_layer_mlp = (
-            self.get_activation_memory_per_layer_mlp(
-                batch_size,
-                seq_len,
-                is_inference,
-                activation_recomputation,
-                mlp_activation_quant_bits=mlp_activation_quant_bits,
-                mlp_1linear_quant_bits=mlp_1linear_quant_bits,
-                mlp_gelu_input_quant_bits=mlp_gelu_input_quant_bits,
-                mlp_2linear_quant_bits=mlp_2linear_quant_bits,
-                recompute_gelu=mlp_recompute_gelu,
-                gated_linear_units=self.model_config.mlp_gated_linear_units,
-            ))
-
-        activation_memory_per_layernorm = self.get_activation_memory_per_layernorm(
-            batch_size,
-            seq_len,
-            layernorm_dtype_bytes,
-        )
-
-        if is_inference:
-            activation_memory_per_layer = max(activation_memory_per_layer_attn,
-                                              activation_memory_per_layer_mlp,
-                                              activation_memory_per_layernorm)
-            logger.info(
-                f"activation_memory_per_layer for batch_size {batch_size}:"
-                f" {_num_to_string(activation_memory_per_layer)}B"
-                f" (max(attn, mlp, layernorm): max({_num_to_string(activation_memory_per_layer_attn)}B ,"
-                f" {_num_to_string(activation_memory_per_layer_mlp)}B , 2 *"
-                f" {_num_to_string(2*activation_memory_per_layernorm)}B))")
-        else:
-            if activation_recomputation == ActivationRecomputation.NORM_ATTN_NORM:
-                activation_memory_layernorm = activation_memory_per_layernorm
-            else:
-                activation_memory_layernorm = 2 * activation_memory_per_layernorm
-            activation_memory_per_layer = (activation_memory_per_layer_attn +
-                                           activation_memory_per_layer_mlp +
-                                           activation_memory_layernorm)
-            logger.info(
-                f"activation_memory_per_layer for micro batch size {batch_size} with activation_recomputation {activation_recomputation}:"
-                f" {_num_to_string(activation_memory_per_layer)}B"
-                f" (attn + mlp + layernorm: {_num_to_string(activation_memory_per_layer_attn)}B +"
-                f" {_num_to_string(activation_memory_per_layer_mlp)}B + "
-                f" {_num_to_string(activation_memory_layernorm)}B)")
-        if return_breakdown:
-            return activation_memory_per_layer, activation_memory_per_layer_attn, activation_memory_per_layer_mlp, activation_memory_layernorm
-        return activation_memory_per_layer
-
     def get_memory_kv_cache_per_layer(
         self,
         batch_size: int,
@@ -1092,19 +947,6 @@ class LLMAnalysis:
 
         return max(compute_latency, memory_latency)
 
-    def get_latency_fwd_per_layer_mlp_moe_alltoall(self, batch_size: int,
-                                                   seq_len: int) -> float:
-        data_nums = self.model_config.moe_top_k * batch_size * seq_len * self.model_config.hidden_dim
-        data_bytes = data_nums * self.dtype_config.activation_bits / BITS_PER_BYTE
-
-        latency = data_bytes / (
-            (self.get_intra_node_bandwidth() if self.parallelism_config.ep_size
-             <= 8 else self.get_inter_node_bandwidth()) * 10**9)
-        logger.debug(
-            f'moe_alltoall data_bytes = {_num_to_string(data_bytes)}B, latency = {round(latency*1000, 3)} ms'
-        )
-        return latency
-
     def get_latency_fwd_per_layer_mlp(
         self,
         batch_size: int,
@@ -1193,39 +1035,6 @@ class LLMAnalysis:
         activation_memory_latency = activation_memory / (
             self.get_gpu_hbm_bandwidth() * 10**9)
         return max(compute_latency, activation_memory_latency)
-
-    def get_latency_fwd_per_tp_comm(self, batch_size: int, seq_len: int,
-                                    dtype_bytes: int) -> float:
-        """Get the latency of a single allreduce communication across the tensor
-        parallel group in the forward pass of a transformer layer, given the batch size,
-        sequence length, and data type, and assuming  a ring allreduce implementation.
-        The latency is the max of the latency for the allreduce and the minimum message
-        latency through intra-node connect (Note that tensor parallelism size <= number
-        of GPUs per node).
-
-        Args:
-            batch_size (int): batch size
-            seq_len (int): sequence length
-            dtype_bytes (int): number of bytes in the data type
-
-        Returns:
-            float: the latency in seconds for a single allreduce communication across the tensor parallel group in the forward pass of a transformer layer
-        """
-        tp_size = self.parallelism_config.tp_size
-        if tp_size == 1:
-            return 0
-
-        elems_per_all_reduce = (2 * batch_size * seq_len *
-                                self.model_config.hidden_dim * (tp_size - 1) /
-                                tp_size)
-        # assuming tp_size <= number of GPUs per node, thus using intra-node bandwidth
-        latency_per_all_reduce = (elems_per_all_reduce * dtype_bytes /
-                                  (self.get_intra_node_bandwidth() * 10**9))
-
-        return max(
-            latency_per_all_reduce,
-            self.gpu_config.intra_node_min_message_latency,
-        )
 
     def get_latency_fwd_per_layer_shared_dp_comm(self) -> float:
         dp_size = self.parallelism_config.dp_size
@@ -1370,25 +1179,6 @@ class LLMAnalysis:
         comm_latency = self.get_latency_fwd_per_tp_comm(
             batch_size, seq_len, dtype_bytes)
         return memory_latency + comm_latency
-
-    def get_latency_fwd_output_embedding_loss(self, batch_size: int,
-                                              seq_len: int) -> float:
-        """Get the latency for the forward pass of the output embedding layer (computing the logits). The operation is compute bound. With tensor parallelism size > 1, an allgather communicates `batch_size * seq_len` elements, which is ignored here. Refer to https://arxiv.org/abs/1909.08053 for more details.
-
-        Args:
-            batch_size (int): batch size
-            seq_len (int): sequence length
-
-        Returns:
-            float: the latency in seconds for the forward pass of the output embedding layer
-        """
-        compute_latency = (2 * seq_len * batch_size *
-                           self.model_config.vocab_size *
-                           self.model_config.hidden_dim /
-                           self.parallelism_config.tp_size /
-                           self.parallelism_config.pp_size /
-                           (self.get_TFLOPS_per_gpu() * 10**12))
-        return compute_latency
 
     def get_latency_fwd(
         self,
