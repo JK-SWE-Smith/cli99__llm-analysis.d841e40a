@@ -952,7 +952,7 @@ class LLMAnalysis:
             int: the number of floating point operations for the forward pass of the MLP module in a transformer layer
         """
         return (
-            6 if self.model_config.mlp_gated_linear_units else 4
+            4 if self.model_config.mlp_gated_linear_units else 6
         ) * batch_size * seq_len * self.model_config.hidden_dim**2 * self.model_config.expansion_ratio
 
     def get_num_flops_fwd_per_layer(
