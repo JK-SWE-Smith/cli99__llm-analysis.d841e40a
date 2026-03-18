@@ -1233,8 +1233,8 @@ class LLMAnalysis:
         tp_size = self.parallelism_config.tp_size
 
         def time_allgather(S, n, B):
-            # https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md#allgather
-            return S * (n - 1) / (B * n)
+            """TODO: Implement this function"""
+            pass
 
         params_bytes_mlp = self.get_num_params_per_layer_mlp(
         ) / ep_size * self.dtype_config.weight_bits / BITS_PER_BYTE
