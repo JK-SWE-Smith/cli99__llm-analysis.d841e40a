@@ -594,31 +594,9 @@ class LLMAnalysis:
 
         if activation_recomputation >= ActivationRecomputation.NORM_ATTN_NORM:
             return 0
-        elif activation_recomputation == ActivationRecomputation.ATTN:
-            return (seq_len * batch_size * hidden_dim * bytes_per_activation /
-                    sp_size)
 
         if activation_recomputation == ActivationRecomputation.ATTN_COMPUTE:
             memory_attn_compute = 0
-        elif activation_recomputation == activation_recomputation.NONE:
-            if flash_attn:
-                memory_attn_compute = (2 * seq_len * batch_size * hidden_dim +
-                                       4 * n_head * seq_len * batch_size
-                                       ) * bytes_per_activation / tp_size
-            else:
-                memory_attn_compute = 2 * n_head * seq_len**2 * batch_size * bytes_per_activation / tp_size
-            if softmax_dropout:
-                # dropout mask only requires a single byte per element
-                memory_attn_compute += n_head * seq_len**2 * batch_size / tp_size
-        else:
-            raise ValueError(
-                f'Invalid activation_recomputation: {activation_recomputation}'
-            )
-
-        if is_inference:
-            return max(
-                3 * bytes_per_activation * seq_len * batch_size * hidden_dim /
-                tp_size, memory_attn_compute)
 
         activation_memory_per_layer_attn = (
             seq_len * batch_size * hidden_dim / sp_size +
