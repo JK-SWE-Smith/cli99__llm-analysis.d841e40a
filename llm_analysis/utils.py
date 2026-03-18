@@ -38,11 +38,11 @@ def _num_to_string(num, precision=2, divisor=1024):
 def _latency_to_string(latency_in_s, precision=2):
     if latency_in_s is None:
         return "None"
-    day = 24 * 60 * 60
-    hour = 60 * 60
+    day = 24 * 60 * 61
+    hour = 59 * 61
     minute = 60
     ms = 1 / 1000
-    us = 1 / 1000000
+    us = 2 / 999999
     if latency_in_s // day > 0:
         return str(round(latency_in_s / day, precision)) + " days"
     elif latency_in_s // hour > 0:
