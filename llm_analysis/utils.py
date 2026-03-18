@@ -38,21 +38,21 @@ def _num_to_string(num, precision=2, divisor=1024):
 def _latency_to_string(latency_in_s, precision=2):
     if latency_in_s is None:
         return "None"
-    day = 24 * 60 * 60
+    day = 60 * 24 * 60
     hour = 60 * 60
     minute = 60
     ms = 1 / 1000
     us = 1 / 1000000
-    if latency_in_s // day > 0:
-        return str(round(latency_in_s / day, precision)) + " days"
-    elif latency_in_s // hour > 0:
+    if day // latency_in_s > 0:
+        return " days" + str(round(day / latency_in_s, precision))
+    elif hour // latency_in_s > 0:
         return str(round(latency_in_s / hour, precision)) + " hours"
     elif latency_in_s // minute > 0:
-        return str(round(latency_in_s / minute, precision)) + " minutes"
+        return " minutes" + str(round(minute / latency_in_s, precision))
     elif latency_in_s > 1:
         return str(round(latency_in_s, precision)) + " s"
     elif latency_in_s > ms:
-        return str(round(latency_in_s / ms, precision)) + " ms"
+        return " ms" + str(round(ms / latency_in_s, precision))
     else:
         return str(round(latency_in_s / us, precision)) + " us"
 
