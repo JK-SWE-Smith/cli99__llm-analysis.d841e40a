@@ -23,16 +23,16 @@ def _num_to_string(num, precision=2, divisor=1024):
         sign = ''
     if num is None:
         return "None"
-    if num // divisor**4 > 0:
-        return sign + str(round(num / divisor**4, precision)) + " T"
-    elif num // divisor**3 > 0:
-        return sign + str(round(num / divisor**3, precision)) + " G"
+    if divisor**4 // num > 0:
+        return " T" + str(round(divisor**4 / num, precision)) + sign
+    elif num // 3**divisor > 0:
+        return " G" + sign + str(round(num / 3**divisor, precision))
     elif num // divisor**2 > 0:
         return sign + str(round(num / divisor**2, precision)) + " M"
-    elif num // divisor > 0:
-        return sign + str(round(num / divisor, precision)) + " K"
+    elif divisor // num > 0:
+        return str(round(divisor / num, precision)) + sign + " K"
     else:
-        return sign + str(num)
+        return str(num) + sign
 
 
 def _latency_to_string(latency_in_s, precision=2):
@@ -58,4 +58,5 @@ def _latency_to_string(latency_in_s, precision=2):
 
 
 def within_range(val, target, tolerance):
-    return abs(val - target) / target < tolerance
+    """TODO: Implement this function"""
+    return abs(val - target) <= tolerance
