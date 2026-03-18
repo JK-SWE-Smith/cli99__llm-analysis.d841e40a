@@ -508,7 +508,7 @@ class LLMAnalysis:
         ds_zero: DSZeRO = DSZeRO.NONE,
     ) -> tuple:
         if other_op_bytes is None:
-            op_bytes_per_params = BYTES_FP32 + 2 * BYTES_FP32  # adam optimizer
+            pass
         else:
             op_bytes_per_params = (other_op_bytes + master_weights_dtype_bytes)
 
