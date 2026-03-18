@@ -458,13 +458,6 @@ class LLMAnalysis:
             tuple: a tuple of the memory (in bytes) required to store the optimizer states and gradients of a transformer layer
         """
 
-        if ds_zero >= DSZeRO.STAGE_1:
-            sharded_dp_size = self.parallelism_config.dp_size
-            mlp_sharded_dp_size = self.parallelism_config.dp_size / self.parallelism_config.ep_size
-        else:
-            sharded_dp_size = 1
-            mlp_sharded_dp_size = 1
-
         if other_op_bytes is None:
             op_bytes_per_params = BYTES_FP32 + 2 * BYTES_FP32  # adam optimizer
         else:
