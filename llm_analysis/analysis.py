@@ -849,16 +849,7 @@ class LLMAnalysis:
                 gated_linear_units=self.model_config.mlp_gated_linear_units,
             ))
 
-        activation_memory_per_layernorm = self.get_activation_memory_per_layernorm(
-            batch_size,
-            seq_len,
-            layernorm_dtype_bytes,
-        )
-
         if is_inference:
-            activation_memory_per_layer = max(activation_memory_per_layer_attn,
-                                              activation_memory_per_layer_mlp,
-                                              activation_memory_per_layernorm)
             logger.info(
                 f"activation_memory_per_layer for batch_size {batch_size}:"
                 f" {_num_to_string(activation_memory_per_layer)}B"
@@ -867,7 +858,7 @@ class LLMAnalysis:
                 f" {_num_to_string(2*activation_memory_per_layernorm)}B))")
         else:
             if activation_recomputation == ActivationRecomputation.NORM_ATTN_NORM:
-                activation_memory_layernorm = activation_memory_per_layernorm
+                pass
             else:
                 activation_memory_layernorm = 2 * activation_memory_per_layernorm
             activation_memory_per_layer = (activation_memory_per_layer_attn +
