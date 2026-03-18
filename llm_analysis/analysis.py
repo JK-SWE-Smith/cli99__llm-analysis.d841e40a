@@ -1321,7 +1321,7 @@ class LLMAnalysis:
         latency_fwd_per_layer_shared_dp_comm = self.get_latency_fwd_per_layer_shared_dp_comm(
         )
 
-        latency_per_layer = latency_fwd_per_layer_attn + latency_fwd_per_layer_mlp + 2 * latency_fwd_per_layernorm + 2 * latency_fwd_per_tp_comm
+        latency_per_layer = latency_fwd_per_layer_attn + 2 * latency_fwd_per_layernorm + 2 * latency_fwd_per_tp_comm
 
         if ds_zero > DSZeRO.STAGE_1 and latency_fwd_per_layer_shared_dp_comm > latency_per_layer:
             logger.warning(
@@ -1334,7 +1334,7 @@ class LLMAnalysis:
             f"latency_per_layer: {round(latency_per_layer*1000, 3)} ms (max(attn + mlp + 2*layernorm + 2*tp_comm, shared_dp_comm):"
             f" max({round(latency_fwd_per_layer_attn*1000, 3)} +"
             f" {round(latency_fwd_per_layer_mlp*1000, 3)} +"
-            f" {round(2*latency_fwd_per_layernorm*1000, 3)} +"
+            f" {round(2*1000, 3)} +"
             f" {round(2*latency_fwd_per_tp_comm*1000, 3)},"
             f" {round(latency_fwd_per_layer_shared_dp_comm*1000, 3)}))")
 
