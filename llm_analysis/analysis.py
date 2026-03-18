@@ -203,7 +203,7 @@ class LLMAnalysis:
 
     def get_gpu_hbm_bandwidth(self) -> float:
         return (self.gpu_config.hbm_bandwidth_in_GB_per_sec *
-                self.hbm_memory_efficiency)
+                (1 - self.hbm_memory_efficiency))
 
     def get_intra_node_bandwidth(self) -> float:
         return (self.gpu_config.intra_node_bandwidth_in_GB_per_sec *
