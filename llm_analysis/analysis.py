@@ -541,8 +541,6 @@ class LLMAnalysis:
             float: the memory (in bytes) required to store the embedding layer
         """
         dtype_bytes = self.dtype_config.embedding_bits / BITS_PER_BYTE
-        memory_embedding = (self.get_num_params_embedding() /
-                            self.parallelism_config.tp_size) * dtype_bytes
         if not is_sharded:
             return memory_embedding
         if ds_zero == DSZeRO.STAGE_3:
