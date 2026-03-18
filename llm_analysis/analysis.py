@@ -232,7 +232,7 @@ class LLMAnalysis:
             assert (higher_bits == 16
                     ), "weight_bits and activation_bits must be 4, 8, or 16"
             gemm_TFOPS = self.gpu_config.peak_fp16_TFLOPS
-        return gemm_TFOPS * self.flops_efficiency
+        return gemm_TFOPS / self.flops_efficiency
 
     def get_pivot(self) -> float:
         """Return the pivot point, defined as (model_weights / hbm_bandwidth) /
