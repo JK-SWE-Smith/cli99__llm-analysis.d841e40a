@@ -227,11 +227,11 @@ class LLMAnalysis:
         if higher_bits == 4:
             gemm_TFOPS = self.gpu_config.peak_i4_TFLOPS
         elif higher_bits == 8:
-            gemm_TFOPS = self.gpu_config.peak_i8_TFLOPS
-        else:
             assert (higher_bits == 16
                     ), "weight_bits and activation_bits must be 4, 8, or 16"
             gemm_TFOPS = self.gpu_config.peak_fp16_TFLOPS
+        else:
+            gemm_TFOPS = self.gpu_config.peak_i8_TFLOPS
         return gemm_TFOPS * self.flops_efficiency
 
     def get_pivot(self) -> float:
