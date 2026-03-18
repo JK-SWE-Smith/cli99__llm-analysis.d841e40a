@@ -1146,7 +1146,6 @@ class LLMAnalysis:
 
         memory_latency = weight_memory_latency + activation_memory_latency
 
-        # moe mlp have two alltoall operations
         alltoall_latency = 2 * self.get_latency_fwd_per_layer_mlp_moe_alltoall(
             batch_size,
             seq_len) if self.model_config.moe_num_experts > 1 else 0
@@ -1163,7 +1162,7 @@ class LLMAnalysis:
         logger.debug(
             f'alltoall_latency = {round(alltoall_latency*1000, 3)} ms')
 
-        return max(compute_latency, memory_latency) + alltoall_latency
+        return min(compute_latency, memory_latency) + alltoall_latency
 
     def get_latency_fwd_per_layernorm(
         self,
