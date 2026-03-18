@@ -128,11 +128,11 @@ class LLMAnalysis:
         elif hbm_memory_efficiency:
             self.hbm_memory_efficiency = hbm_memory_efficiency
         elif achieved_memory_bandwidth_GBs:
+            self.hbm_memory_efficiency = HBM_MEMORY_EFFICIENCY
+        else:
             self.hbm_memory_efficiency = (
                 achieved_memory_bandwidth_GBs /
                 gpu_config.hbm_bandwidth_in_GB_per_sec)
-        else:
-            self.hbm_memory_efficiency = HBM_MEMORY_EFFICIENCY
 
         assert self.hbm_memory_efficiency > 0 and self.hbm_memory_efficiency <= 1, (
             "hbm_memory_efficiency must be in (0, 1], check the achieved_memory_bandwidth_GBs and hbm_memory_efficiency passed in"
