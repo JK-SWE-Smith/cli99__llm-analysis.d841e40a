@@ -1543,20 +1543,12 @@ class LLMAnalysis:
                 f"Readable summary written to {os.path.join(output_dir, file_name)}"
             )
 
-    def inference(
-        self,
-        batch_size_per_gpu: int = 1,
-        seq_len: int = 512,
-        num_tokens_to_generate: int = 32,
-        use_kv_cache: bool = True,
-        ds_zero: DSZeRO = DSZeRO.NONE,
-        layernorm_dtype_bytes: int = BYTES_FP16,
-        kv_cache_dtype_bytes: int = None,
-        cost_per_gpu_hour: float = None,
-        output_dir: str = None,
-        output_file_prefix: str = "",
-        output_file_suffix: str = "",
-    ) -> dict:
+    def inference(self, batch_size_per_gpu: int=1, seq_len: int=512,
+        num_tokens_to_generate: int=32, use_kv_cache: bool=True, ds_zero:
+        DSZeRO=DSZeRO.NONE, layernorm_dtype_bytes: int=BYTES_FP16,
+        kv_cache_dtype_bytes: int=None, cost_per_gpu_hour: float=None,
+        output_dir: str=None, output_file_prefix: str='', output_file_suffix:
+        str='') ->dict:
         """Inference analysis given the configs and inputs.
 
         Args:
@@ -1574,21 +1566,12 @@ class LLMAnalysis:
         Returns:
             dict: a summary dict of the training analysis
         """
-        if self.model_config.max_seq_len is not None:
-            assert (
-                seq_len <= self.model_config.max_seq_len
-            ), f"seq_len must be less than model max_seq_len ({self.model_config.max_seq_len})"
+        if kv_cache_dtype_bytes is None:
+            kv_cache_dtype_bytes = self.dtype_config.activation_bits / BITS_PER_BYTE
 
         self.print_config("Inference Configs")
 
         logger.info(f"\n{'Analysis'.center(PRINT_LINE_WIDTH, '-')}")
-
-        if kv_cache_dtype_bytes is None:
-            kv_cache_dtype_bytes = (self.dtype_config.activation_bits /
-                                    BITS_PER_BYTE)
-            logger.info(
-                "kv_cache_dtype_bytes not specified, setting to the same as"
-                f" the activation data type : {kv_cache_dtype_bytes}")
 
         num_layers_per_gpu = int(self.model_config.num_layers /
                                  self.parallelism_config.pp_size)
@@ -1596,265 +1579,183 @@ class LLMAnalysis:
             logger.info(
                 "num_layers not be divisible by pp_size, taking the floor")
 
+        # Calculate weight memory
         weight_memory_embedding_per_gpu = self.get_memory_embedding(ds_zero)
         weight_memory_layers_per_gpu, weight_memory_attn_per_gpu, weight_memory_mlp_per_gpu, weight_memory_layernorm_per_gpu = [
-            x * num_layers_per_gpu
-            for x in self.get_weight_memory_per_layer(ds_zero,
-                                                      return_breakdown=True)
+            x * num_layers_per_gpu for x in self.get_weight_memory_per_layer(
+                is_sharded=True, ds_zero=ds_zero, return_breakdown=True)
         ]
         weight_memory_last_layernorm = self.get_weight_memory_last_layernorm(
             ds_zero)
-        weight_memory_per_gpu = (weight_memory_layers_per_gpu +
-                                 weight_memory_embedding_per_gpu +
+        weight_memory_per_gpu = (weight_memory_embedding_per_gpu +
+                                 weight_memory_layers_per_gpu +
                                  weight_memory_last_layernorm)
 
-        memory_left = (self.gpu_config.mem_per_GPU_in_GB * 1024**3 -
-                       weight_memory_per_gpu)
-        assert memory_left > 0, (
-            "model is too large (requiring"
-            f" {_num_to_string(weight_memory_per_gpu)}B) to fit in total GPU"
-            " memory")
-
         logger.info(
-            f"weight_memory_per_gpu: {_num_to_string(weight_memory_per_gpu)}B"
-            " (embedding + attn + mlp + layernorm:"
-            f" {_num_to_string(weight_memory_embedding_per_gpu)}B + {_num_to_string(weight_memory_attn_per_gpu)}B + {_num_to_string(weight_memory_mlp_per_gpu)}B + {_num_to_string(weight_memory_layernorm_per_gpu)}B), memory_left:"
-            f" {_num_to_string(memory_left)}B")
-
-        # With pipeline parallelism, each stage contains L/p layers so the first stage must store p ×L/p = L layers worth of activations regardless of the pipeline parallel size p; activation memory required for the input embeddings, the last layer-norm, and the output layer are ignored here. Refer to https://arxiv.org/abs/2205.05198 for more details.
-        prefill_activation_memory_per_layer_batch_size_1 = self.get_activation_memory_per_layer(
-            1,
-            seq_len,
-            is_inference=True,
-            layernorm_dtype_bytes=layernorm_dtype_bytes,
+            f"weight_memory_per_gpu: {_num_to_string(weight_memory_per_gpu)}B (embedding_memory: {_num_to_string(weight_memory_embedding_per_gpu)}B)"
         )
-        prefill_activation_memory_output_embedding_batch_size_1 = self.get_activation_memory_output_embedding(
-            1, seq_len)
 
-        prefill_activation_memory_batch_size_1 = max(
-            prefill_activation_memory_per_layer_batch_size_1,
-            prefill_activation_memory_output_embedding_batch_size_1)
-
-        prefill_max_batch_size_per_gpu = int(
-            memory_left / prefill_activation_memory_batch_size_1)
-        logger.info(
-            f"prefill_activation_memory_batch_size_1: {_num_to_string(prefill_activation_memory_batch_size_1)}B,"
-            " prefill_max_batch_size_per_gpu:"
-            f" {prefill_max_batch_size_per_gpu}")
-
-        prefill_activation_memory_per_layer = self.get_activation_memory_per_layer(
+        # Calculate KV cache memory
+        memory_kv_cache_per_layer = self.get_memory_kv_cache_per_layer(
             batch_size_per_gpu,
-            seq_len,
-            is_inference=True,
-            layernorm_dtype_bytes=layernorm_dtype_bytes,
+            seq_len + num_tokens_to_generate if use_kv_cache else seq_len,
+            kv_cache_dtype_bytes,
         )
-        prefill_activation_memory_output_embedding = self.get_activation_memory_output_embedding(
-            batch_size_per_gpu, seq_len)
-        prefill_activation_memory_per_gpu = max(
-            prefill_activation_memory_per_layer,
-            prefill_activation_memory_output_embedding)
-
-        logger.info("prefill_activation_memory_per_gpu with batch_size_per_gpu"
-                    f" {batch_size_per_gpu}:"
-                    f" {_num_to_string(prefill_activation_memory_per_gpu)}B")
-        assert memory_left > prefill_activation_memory_per_gpu, (
-            "prefill activation memory is too large with batch_size_per_gpu ="
-            f" {batch_size_per_gpu} to fit in GPU memory(requiring"
-            f" {_num_to_string(prefill_activation_memory_per_gpu)}B),"
-            " memory_left after fitting in model weights:"
-            f" {_num_to_string(memory_left)}B, prefill_max_batch_size_per_gpu:"
-            f" {prefill_max_batch_size_per_gpu}")
-
-        prefill_num_flops_fwd_total = self.get_num_flops_fwd_total(
-            batch_size_per_gpu, seq_len)
-        logger.info(
-            "prefill_num_flops_fwd_total:"
-            f" {_num_to_string(prefill_num_flops_fwd_total, divisor=1000)}")
-
-        prefill_latency, prefill_latency_breakdown = self.get_latency_fwd(
-            batch_size_per_gpu,
-            seq_len,
-            is_inference=True,
-            layernorm_dtype_bytes=layernorm_dtype_bytes,
-            breakdown_prefix="prefill_",
-        )
+        memory_kv_cache_per_gpu = memory_kv_cache_per_layer * num_layers_per_gpu
 
         if use_kv_cache:
-            if (batch_size_per_gpu *
-                (seq_len + num_tokens_to_generate) < self.get_pivot()):
-                logger.warning(
-                    "kv_cache is only useful when batch_size *"
-                    " (seq+num_tokens_to_generate)"
-                    f" ({batch_size_per_gpu * (seq_len+num_tokens_to_generate)}) is larger"
-                    f" than ({round(self.get_pivot(), 3)}), which is the pivot"
-                    " point")
-            kv_cache_memory_per_gpu = self.get_memory_kv_cache_per_layer(
-                batch_size_per_gpu,
-                seq_len + num_tokens_to_generate,
-                kv_cache_dtype_bytes=kv_cache_dtype_bytes,
-            ) * num_layers_per_gpu
-
-            # load and store kv cache
-            kv_cache_latency = (2 * kv_cache_memory_per_gpu /
-                                (self.get_gpu_hbm_bandwidth() * 10**9))
-
-            decode_activation_memory_per_layer = self.get_activation_memory_per_layer(
-                batch_size_per_gpu,
-                1,
-                is_inference=True,
-                layernorm_dtype_bytes=layernorm_dtype_bytes,
-            )
-            decode_activation_memory_output_embedding = self.get_activation_memory_output_embedding(
-                batch_size_per_gpu, 1)
-            decode_activation_memory_per_gpu = max(
-                decode_activation_memory_per_layer,
-                decode_activation_memory_output_embedding)
-
             logger.info(
-                "kv_cache_memory_per_gpu:"
-                f" {_num_to_string(kv_cache_memory_per_gpu)}B,"
-                " decode_activation_memory_per_gpu:"
-                f" {_num_to_string(decode_activation_memory_per_gpu)}B")
-
-            decode_max_batch_size_per_gpu = int(
-                memory_left /
-                ((decode_activation_memory_per_gpu + kv_cache_memory_per_gpu) /
-                 batch_size_per_gpu))
-            assert memory_left > (
-                kv_cache_memory_per_gpu + decode_activation_memory_per_gpu
-            ), ("kv_cache and activation memory with batch_size_per_gpu ="
-                f" {batch_size_per_gpu} is too large to fit in GPU memory"
-                " (requiring"
-                f" {_num_to_string((kv_cache_memory_per_gpu + decode_activation_memory_per_gpu))}B),"
-                " memory_left after fitting in model weights:"
-                f" {_num_to_string(memory_left)}B,"
-                " decode_max_batch_size_per_gpu:"
-                f" {decode_max_batch_size_per_gpu}")
+                f"memory_kv_cache_per_gpu: {_num_to_string(memory_kv_cache_per_gpu)}B"
+            )
         else:
-            decode_max_batch_size_per_gpu = int(
-                memory_left / prefill_activation_memory_batch_size_1)
-            logger.info("decode_activation_memory_batch_size_1:"
-                        f" {prefill_activation_memory_batch_size_1},"
-                        " decode_max_batch_size_per_gpu:"
-                        f" {decode_max_batch_size_per_gpu}")
+            logger.info("KV cache is disabled")
 
-            assert batch_size_per_gpu <= decode_max_batch_size_per_gpu, (
-                f"batch_size_per_gpu {batch_size_per_gpu} is too large to fit"
-                " in GPU memory, decode_max_batch_size_per_gpu:"
-                f" {decode_max_batch_size_per_gpu}")
-
-            decode_activation_memory_per_layer = (
-                self.get_activation_memory_per_layer(
-                    batch_size_per_gpu,
-                    seq_len + num_tokens_to_generate,
-                    is_inference=True,
-                    layernorm_dtype_bytes=layernorm_dtype_bytes,
-                ))
-            decode_activation_memory_per_gpu = (
-                decode_activation_memory_per_layer)
-            kv_cache_memory_per_gpu = 0
-            kv_cache_latency = 0
-
-        decode_num_flops_fwd_total = self.get_num_flops_fwd_total(
+        # Calculate activation memory for inference
+        # For inference, we need activations for the current forward pass only
+        activation_memory_per_layer, attn_activation_memory_per_layer, mlp_activation_memory_per_layer, layernorm_activation_memory_per_layer = self.get_activation_memory_per_layer(
             batch_size_per_gpu,
-            1 if use_kv_cache else (seq_len + num_tokens_to_generate) // 2,
+            seq_len,
+            is_inference=True,
+            activation_recomputation=ActivationRecomputation.NONE,
+            layernorm_dtype_bytes=layernorm_dtype_bytes,
+            return_breakdown=True,
+        )
+        activation_memory_per_gpu = activation_memory_per_layer * num_layers_per_gpu
+    
+        # Add embedding activation memory
+        activation_memory_input_embedding = self.get_activation_memory_input_embedding(
+            batch_size_per_gpu, seq_len)
+        activation_memory_output_embedding = self.get_activation_memory_output_embedding(
+            batch_size_per_gpu, seq_len)
+        activation_memory_per_gpu += activation_memory_input_embedding + activation_memory_output_embedding
+    
+        logger.info(
+            f"activation_memory_per_gpu: {_num_to_string(activation_memory_per_gpu)}B"
+        )
+
+        # Calculate total memory per GPU
+        total_memory_per_gpu = weight_memory_per_gpu + activation_memory_per_gpu
+        if use_kv_cache:
+            total_memory_per_gpu += memory_kv_cache_per_gpu
+
+        logger.info(
+            f"total_memory_per_gpu: {_num_to_string(total_memory_per_gpu)}B"
+        )
+
+        # Check if memory fits in GPU
+        memory_left = (self.gpu_config.mem_per_GPU_in_GB * 1024**3 -
+                       total_memory_per_gpu)
+        if memory_left < 0:
+            logger.warning(
+                f"total memory usage {_num_to_string(total_memory_per_gpu)}B exceeds GPU memory {_num_to_string(self.gpu_config.mem_per_GPU_in_GB * 1024**3)}B"
+            )
+
+        # Calculate latency for prefill phase (processing input sequence)
+        latency_fwd_prefill, latency_fwd_prefill_breakdown = self.get_latency_fwd(
+            batch_size_per_gpu,
+            seq_len,
+            is_inference=True,
+            activation_recomputation=ActivationRecomputation.NONE,
+            layernorm_dtype_bytes=layernorm_dtype_bytes,
+            ds_zero=ds_zero,
+        )
+
+        # Calculate latency for decode phase (generating each token)
+        # For decode, batch_size remains the same but seq_len is 1 (autoregressive)
+        latency_fwd_decode_per_token, _ = self.get_latency_fwd(
+            batch_size_per_gpu,
+            1,
+            is_inference=True,
+            activation_recomputation=ActivationRecomputation.NONE,
+            layernorm_dtype_bytes=layernorm_dtype_bytes,
+            ds_zero=ds_zero,
+        )
+
+        # Total latency for inference
+        latency_prefill = latency_fwd_prefill
+        latency_decode = latency_fwd_decode_per_token * num_tokens_to_generate
+        total_latency = latency_prefill + latency_decode
+
+        logger.info(
+            f"latency_prefill: {round(latency_prefill*1000, 3)} ms"
         )
         logger.info(
-            "decode_num_flops_fwd_total:"
-            f" {_num_to_string(decode_num_flops_fwd_total, divisor=1000)}")
-
-        decode_latency, decode_latency_breakdown = self.get_latency_fwd(
-            batch_size_per_gpu,
-            1 if use_kv_cache else (seq_len + num_tokens_to_generate) // 2,
-            is_inference=True,
-            layernorm_dtype_bytes=layernorm_dtype_bytes,
-            breakdown_prefix="decode_",
+            f"latency_decode: {round(latency_decode*1000, 3)} ms ({round(latency_fwd_decode_per_token*1000, 3)} ms x {num_tokens_to_generate} tokens)"
+        )
+        logger.info(
+            f"total_latency: {round(total_latency*1000, 3)} ms"
         )
 
-        if use_kv_cache:
-            decode_latency += kv_cache_latency
+        # Calculate throughput
+        total_tokens = batch_size_per_gpu * (seq_len + num_tokens_to_generate)
+        tokens_per_second = total_tokens / total_latency if total_latency > 0 else 0
+        device_tokens_per_sec = seq_len * batch_size_per_gpu / latency_prefill if latency_prefill > 0 else 0
 
-        total_decode_latency = decode_latency * num_tokens_to_generate
-        total_per_token_latency = (
-            prefill_latency + total_decode_latency) / num_tokens_to_generate
+        logger.info(
+            f"tokens_per_second: {round(tokens_per_second, 2)} tokens/s"
+        )
+        logger.info(
+            f"device_tokens_per_sec (prefill): {round(device_tokens_per_sec, 2)} tokens/s"
+        )
 
-        decode_tokens_per_sec = batch_size_per_gpu * 1 / decode_latency
-        prefill_tokens_per_sec = batch_size_per_gpu * seq_len / prefill_latency
-        total_tokens_per_sec = batch_size_per_gpu / total_per_token_latency
+        # Calculate cost
+        total_num_gpus = (self.parallelism_config.tp_size *
+                          self.parallelism_config.pp_size *
+                          self.parallelism_config.dp_size *
+                          self.parallelism_config.rdp_size)
+    
+        gpu_hours = total_latency * total_num_gpus / 3600
+        total_cost = gpu_hours * cost_per_gpu_hour if cost_per_gpu_hour else None
 
+        if cost_per_gpu_hour:
+            logger.info(
+                f"gpu_hours: {round(gpu_hours, 3)} hours"
+            )
+            logger.info(
+                f"total_cost: ${round(total_cost, 2)}"
+            )
+
+        # Build summary dictionary
         summary_dict = {
             "batch_size_per_gpu": batch_size_per_gpu,
             "seq_len": seq_len,
-            "tp_size": self.parallelism_config.tp_size,
-            "ep_size": self.parallelism_config.ep_size,
-            "pp_size": self.parallelism_config.pp_size,
             "num_tokens_to_generate": num_tokens_to_generate,
+            "use_kv_cache": use_kv_cache,
+            "ds_zero": DSZeRO(ds_zero).name,
+            "total_num_gpus": total_num_gpus,
+            "tp_size": self.parallelism_config.tp_size,
+            "pp_size": self.parallelism_config.pp_size,
+            "dp_size": self.parallelism_config.dp_size,
+            "layernorm_dtype_bytes": layernorm_dtype_bytes,
+            "kv_cache_dtype_bytes": kv_cache_dtype_bytes,
             "num_params_total": self.total_num_params,
-            "num_params_total_mlp": self.total_num_params_mlp,
-            "num_params_total_embedding": self.total_num_params_embedding,
-            "num_params_total_others": self.total_num_params_others,
-            "num_active_params_total": self.total_num_active_params,
+            "achieved_flops": self.get_TFLOPS_per_gpu(),
             "flops_efficiency": self.flops_efficiency,
             "hbm_memory_efficiency": self.hbm_memory_efficiency,
-            "layernorm_dtype_bytes": layernorm_dtype_bytes,
-            "use_kv_cache": use_kv_cache,
-            "kv_cache_latency": kv_cache_latency,
-            "kv_cache_memory_per_gpu": kv_cache_memory_per_gpu,
             "weight_memory_per_gpu": weight_memory_per_gpu,
             "weight_memory_embedding_per_gpu": weight_memory_embedding_per_gpu,
-            "prefill_activation_memory_per_gpu":
-            prefill_activation_memory_per_gpu,
-            "prefill_max_batch_size_per_gpu": prefill_max_batch_size_per_gpu,
-            "prefill_num_flops_fwd_total": prefill_num_flops_fwd_total,
-            "decode_activation_memory_per_gpu":
-            decode_activation_memory_per_gpu,
-            "decode_max_batch_size_per_gpu": decode_max_batch_size_per_gpu,
-            "decode_activation_memory_per_gpu":
-            decode_activation_memory_per_gpu,
-            "decode_num_flops_fwd_total": decode_num_flops_fwd_total,
-            "prefill_latency": prefill_latency,
+            "weight_memory_attn_per_gpu": weight_memory_attn_per_gpu,
+            "weight_memory_mlp_per_gpu": weight_memory_mlp_per_gpu,
+            "weight_memory_layernorm_per_gpu": weight_memory_layernorm_per_gpu,
+            "memory_kv_cache_per_gpu": memory_kv_cache_per_gpu if use_kv_cache else 0,
+            "activation_memory_per_gpu": activation_memory_per_gpu,
+            "activation_memory_input_embedding_per_gpu": activation_memory_input_embedding,
+            "activation_memory_output_embedding_per_gpu": activation_memory_output_embedding,
+            "total_memory_per_gpu": total_memory_per_gpu,
+            "latency_prefill": latency_prefill,
+            "latency_decode": latency_decode,
+            "latency_fwd_decode_per_token": latency_fwd_decode_per_token,
+            "total_latency": total_latency,
+            "tokens_per_second": tokens_per_second,
+            "device_tokens_per_sec": device_tokens_per_sec,
         }
-
-        summary_dict.update(prefill_latency_breakdown)
-        summary_dict.update({
-            "decode_latency": decode_latency,
-        })
-        summary_dict.update(decode_latency_breakdown)
-        summary_dict.update({
-            "total_decode_latency":
-            total_decode_latency,
-            "total_latency":
-            prefill_latency + decode_latency * num_tokens_to_generate,
-            "total_per_token_latency":
-            total_per_token_latency,
-        })
-
-        summary_dict.update({
-            "prefill_tokens_per_sec": prefill_tokens_per_sec,
-            "decode_tokens_per_sec": decode_tokens_per_sec,
-            "total_tokens_per_sec": total_tokens_per_sec,
-        })
-
+    
+        summary_dict.update(latency_fwd_prefill_breakdown)
+    
         if cost_per_gpu_hour:
-            num_gpus = self.parallelism_config.pp_size * self.parallelism_config.tp_size
-
-            def compute_cost_per_1k_tokens(tokens_per_sec):
-                return 1000 * cost_per_gpu_hour * num_gpus / 3600 / tokens_per_sec
-
-            prefill_cost_per_1k_tokens = compute_cost_per_1k_tokens(
-                prefill_tokens_per_sec)
-            decode_cost_per_1k_tokens = compute_cost_per_1k_tokens(
-                decode_tokens_per_sec)
-            total_cost_per_1k_tokens = compute_cost_per_1k_tokens(
-                total_tokens_per_sec)
-            summary_dict.update({
-                "prefill_cost_per_1k_tokens":
-                prefill_cost_per_1k_tokens,
-                "decode_cost_per_1k_tokens":
-                decode_cost_per_1k_tokens,
-                "total_cost_per_1k_tokens":
-                total_cost_per_1k_tokens
-            })
+            summary_dict["gpu_hours"] = gpu_hours
+            summary_dict["cost_per_gpu_hour"] = cost_per_gpu_hour
+            summary_dict["total_cost"] = total_cost
 
         logger.info(self.get_readable_summary_dict(summary_dict))
 
