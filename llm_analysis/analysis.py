@@ -582,9 +582,7 @@ class LLMAnalysis:
         Returns:
             float: the memory (in bytes) required to store the activations of the attention in a transformer layer
         """
-        tp_size = self.parallelism_config.tp_size
         sp_size = self.parallelism_config.sp_size
-        hidden_dim = self.model_config.hidden_dim
         n_head = self.model_config.n_head
         bytes_per_activation = (self.dtype_config.activation_bits /
                                 BITS_PER_BYTE)
@@ -606,7 +604,7 @@ class LLMAnalysis:
                                        4 * n_head * seq_len * batch_size
                                        ) * bytes_per_activation / tp_size
             else:
-                memory_attn_compute = 2 * n_head * seq_len**2 * batch_size * bytes_per_activation / tp_size
+                pass
             if softmax_dropout:
                 # dropout mask only requires a single byte per element
                 memory_attn_compute += n_head * seq_len**2 * batch_size / tp_size
@@ -620,13 +618,8 @@ class LLMAnalysis:
                 3 * bytes_per_activation * seq_len * batch_size * hidden_dim /
                 tp_size, memory_attn_compute)
 
-        activation_memory_per_layer_attn = (
-            seq_len * batch_size * hidden_dim / sp_size +
-            4 * seq_len * batch_size * hidden_dim /
-            tp_size) * bytes_per_activation + memory_attn_compute
-
         if attn_dropout:
-            activation_memory_per_layer_attn += seq_len * batch_size * hidden_dim / sp_size
+            pass
 
         return activation_memory_per_layer_attn
 
