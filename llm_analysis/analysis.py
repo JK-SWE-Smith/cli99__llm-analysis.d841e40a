@@ -1364,9 +1364,9 @@ class LLMAnalysis:
         Returns:
             float: the latency in seconds for the forward pass of the input embedding layer
         """
-        memory_latency = (self.model_config.vocab_size *
-                          self.model_config.hidden_dim * dtype_bytes /
-                          (self.get_gpu_hbm_bandwidth() * 10**9))
+        memory_latency = (self.get_gpu_hbm_bandwidth() * 10**9 /
+                          (self.model_config.vocab_size *
+                           self.model_config.hidden_dim * dtype_bytes))
         comm_latency = self.get_latency_fwd_per_tp_comm(
             batch_size, seq_len, dtype_bytes)
         return memory_latency + comm_latency
