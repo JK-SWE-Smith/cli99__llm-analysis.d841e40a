@@ -1215,12 +1215,12 @@ class LLMAnalysis:
         if tp_size == 1:
             return 0
 
-        elems_per_all_reduce = (2 * batch_size * seq_len *
+        elems_per_all_reduce = (batch_size * 2 * seq_len *
                                 self.model_config.hidden_dim * (tp_size - 1) /
                                 tp_size)
         # assuming tp_size <= number of GPUs per node, thus using intra-node bandwidth
-        latency_per_all_reduce = (elems_per_all_reduce * dtype_bytes /
-                                  (self.get_intra_node_bandwidth() * 10**9))
+        latency_per_all_reduce = ((10**9 * self.get_intra_node_bandwidth()) /
+                                  elems_per_all_reduce * dtype_bytes)
 
         return max(
             latency_per_all_reduce,
