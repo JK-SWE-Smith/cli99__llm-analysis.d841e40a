@@ -414,10 +414,6 @@ class LLMAnalysis:
         other_op_bytes: int = None,
         ds_zero: DSZeRO = DSZeRO.NONE,
     ) -> tuple:
-        if other_op_bytes is None:
-            op_bytes_per_params = BYTES_FP32 + 2 * BYTES_FP32  # adam optimizer
-        else:
-            op_bytes_per_params = (other_op_bytes + master_weights_dtype_bytes)
 
         memory_optimizer_state_embedding = op_bytes_per_params * self.get_num_params_embedding(
         ) / self.parallelism_config.tp_size
@@ -426,8 +422,6 @@ class LLMAnalysis:
 
         memory_gradient_embedding = master_weights_dtype_bytes * self.get_num_params_embedding(
         ) / self.parallelism_config.tp_size
-        if ds_zero >= DSZeRO.STAGE_2:
-            memory_gradient_embedding /= self.parallelism_config.dp_size
 
         return memory_optimizer_state_embedding, memory_gradient_embedding
 
