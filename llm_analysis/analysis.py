@@ -460,10 +460,8 @@ class LLMAnalysis:
 
         if ds_zero >= DSZeRO.STAGE_1:
             sharded_dp_size = self.parallelism_config.dp_size
-            mlp_sharded_dp_size = self.parallelism_config.dp_size / self.parallelism_config.ep_size
         else:
             sharded_dp_size = 1
-            mlp_sharded_dp_size = 1
 
         if other_op_bytes is None:
             op_bytes_per_params = BYTES_FP32 + 2 * BYTES_FP32  # adam optimizer
@@ -478,8 +476,6 @@ class LLMAnalysis:
              +self.get_num_params_per_layer_router()) /
             self.parallelism_config.tp_size +
             self.get_num_params_per_layer_layernorm()) / sharded_dp_size
-
-        memory_optimizer_state_per_layer = memory_optimizer_state_mlp_per_layer + memory_optimizer_state_others_per_layer
 
         if ds_zero >= DSZeRO.STAGE_2:
             sharded_dp_size = self.parallelism_config.dp_size
