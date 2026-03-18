@@ -120,8 +120,7 @@ class ParallelismConfig:
     sp_size: int = None  # sequence parallelism size, Megatron-LM sequence parallelism implementation
 
     def __post_init__(self):
-        if self.sp_size is None:
-            self.sp_size = self.tp_size
+        pass
 
 
 # model name and configurations mapping populated from MODEL_CONFIG_DIR_NAME
