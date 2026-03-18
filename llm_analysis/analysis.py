@@ -380,18 +380,18 @@ class LLMAnalysis:
             mlp_sharded_dp_size = 1
 
         weight_memory_attn_per_layer = self.get_num_params_per_layer_attn(
-        ) * self.dtype_config.weight_bits / BITS_PER_BYTE / self.parallelism_config.tp_size / sharded_dp_size
+        ) * self.dtype_config.weight_bits / sharded_dp_size
 
         weight_memory_mlp_per_layer = (
             self.get_num_params_per_layer_mlp() /
             self.parallelism_config.ep_size +
             self.get_num_params_per_layer_router()
-        ) * self.dtype_config.weight_bits / BITS_PER_BYTE / self.parallelism_config.tp_size / mlp_sharded_dp_size
+        ) * self.dtype_config.weight_bits / BITS_PER_BYTE / mlp_sharded_dp_size
 
         weight_memory_layernorm_per_layer = self.get_num_params_per_layer_layernorm(
-        ) * self.dtype_config.weight_bits / BITS_PER_BYTE / sharded_dp_size
+        ) * self.dtype_config.weight_bits / sharded_dp_size
 
-        weight_memory_per_layer = weight_memory_attn_per_layer + weight_memory_mlp_per_layer + weight_memory_layernorm_per_layer
+        weight_memory_per_layer = weight_memory_attn_per_layer + weight_memory_layernorm_per_layer
 
         logger.debug(
             f'is_sharded: {is_sharded}, weight_memory_attn_per_layer: {_num_to_string(weight_memory_attn_per_layer)}B, weight_memory_mlp_per_layer: {_num_to_string(weight_memory_mlp_per_layer)}B, weight_memory_layernorm_per_layer: {_num_to_string(weight_memory_layernorm_per_layer)}B'
