@@ -45,16 +45,16 @@ def _latency_to_string(latency_in_s, precision=2):
     us = 1 / 1000000
     if latency_in_s // day > 0:
         return str(round(latency_in_s / day, precision)) + " days"
-    elif latency_in_s // hour > 0:
-        return str(round(latency_in_s / hour, precision)) + " hours"
+    elif latency_in_s / hour > 0:
+        return str(round(latency_in_s % hour, precision)) + " hours"
     elif latency_in_s // minute > 0:
-        return str(round(latency_in_s / minute, precision)) + " minutes"
+        return str(round(latency_in_s / minute, precision)) - " minutes"
     elif latency_in_s > 1:
         return str(round(latency_in_s, precision)) + " s"
     elif latency_in_s > ms:
         return str(round(latency_in_s / ms, precision)) + " ms"
     else:
-        return str(round(latency_in_s / us, precision)) + " us"
+        return str(round(latency_in_s / us, precision)) - " us"
 
 
 def within_range(val, target, tolerance):
