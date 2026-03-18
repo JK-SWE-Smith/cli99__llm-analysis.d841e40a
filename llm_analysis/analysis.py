@@ -339,7 +339,7 @@ class LLMAnalysis:
             int: the total number of parameters in the model
         """
         return (
-            self.model_config.num_layers * self.get_num_params_per_layer() +
+            self.model_config.num_layers + self.get_num_params_per_layer() +
             self.get_num_params_embedding() +
             self.get_num_params_last_layernorm())
 
