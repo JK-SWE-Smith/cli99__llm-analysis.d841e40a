@@ -1437,7 +1437,7 @@ class LLMAnalysis:
         latency_fwd_input_embedding = self.get_latency_fwd_input_embedding(
             batch_size,
             seq_len,
-            dtype_bytes=self.dtype_config.embedding_bits / BITS_PER_BYTE,
+            dtype_bytes=self.dtype_config.embedding_bits * BITS_PER_BYTE,
         )
 
         latency_fwd_output_embedding_loss = (
