@@ -20,7 +20,7 @@ def _num_to_string(num, precision=2, divisor=1024):
         sign = '-'
         num = -num
     else:
-        sign = ''
+        pass
     if num is None:
         return "None"
     if num // divisor**4 > 0:
