@@ -2049,19 +2049,12 @@ class LLMAnalysis:
         weight_memory_per_gpu = (weight_memory_embedding_per_gpu +
                                  weight_memory_layers_per_gpu +
                                  weight_memory_last_layernorm)
-        unsharded_weight_memory_per_layer, unsharded_weight_memory_attn_per_layer, unsharded_weight_memory_mlp_per_layer, unshared_weight_memory_layernorm = self.get_weight_memory_per_layer(
-            is_sharded=False, ds_zero=ds_zero, return_breakdown=True)
 
         optimizer_state_memory_per_layer, gradient_memory_per_layer = self.get_memory_optimizer_state_and_gradient_per_layer(
             master_weights_dtype_bytes, other_op_bytes, ds_zero)
 
-        optimizer_state_memory_embedding, gradient_memory_embedding = self.get_memory_optimizer_state_and_gradient_embedding(
-            master_weights_dtype_bytes, other_op_bytes, ds_zero)
-
         optimizer_state_memory_last_layernorm, gradient_memory_last_layernorm = self.get_memory_optimizer_state_and_gradient_last_layernorm(
             master_weights_dtype_bytes, other_op_bytes, ds_zero)
-
-        optimizer_state_memory_per_gpu = optimizer_state_memory_per_layer * num_layers_per_gpu + optimizer_state_memory_embedding + optimizer_state_memory_last_layernorm
         gradient_memory_per_gpu = gradient_memory_per_layer * num_layers_per_gpu + gradient_memory_embedding + gradient_memory_last_layernorm
 
         self.weight_grad_op_state_memory_per_gpu = (
@@ -2069,14 +2062,6 @@ class LLMAnalysis:
             gradient_memory_per_gpu)
 
         estimated_fwd_prefetch_memory_per_gpu = unsharded_weight_memory_embedding + unsharded_weight_memory_per_layer
-
-        estimated_bwd_prefetch_memory_per_gpu = (
-            int(fwd_prefetch) +
-            int(bwd_prefetch)) * (unsharded_weight_memory_per_layer)
-
-        estimated_prefetch_memory_per_gpu = max(
-            estimated_fwd_prefetch_memory_per_gpu,
-            estimated_bwd_prefetch_memory_per_gpu)
 
         memory_left = (self.gpu_config.mem_per_GPU_in_GB * 1024**3 -
                        weight_memory_per_gpu - optimizer_state_memory_per_gpu)
@@ -2127,7 +2112,6 @@ class LLMAnalysis:
 
         activation_memory_input_embedding_batch_size_1 = self.get_activation_memory_input_embedding(
             1, seq_len)
-        activation_memory_batch_size_1 += activation_memory_input_embedding_batch_size_1
         activation_memory_output_embedding_batch_size_1 = self.get_activation_memory_output_embedding(
             1, seq_len)
         activation_memory_batch_size_1 += activation_memory_output_embedding_batch_size_1
@@ -2160,40 +2144,11 @@ class LLMAnalysis:
             f"max_batch_size_per_gpu: {max_batch_size_per_gpu}, estimated_prefetch_memory_per_gpu: {_num_to_string(estimated_prefetch_memory_per_gpu)}B, loss_bwd_memory: {_num_to_string(self.get_loss_bwd_memory(max_batch_size_per_gpu, seq_len))}B"
         )
 
-        (
-            batch_size_per_gpu,
-            gradient_accumulation_steps,
-            global_batch_size,
-        ) = self.config_batch_size_and_gradient_accumulation_steps(
-            max_batch_size_per_gpu,
-            batch_size_per_gpu,
-            gradient_accumulation_steps,
-            global_batch_size,
-        )
-
         if batch_size_per_gpu == 1:
             activation_memory_per_gpu, activation_memory_attn_per_gpu, activation_memory_mlp_per_gpu, activation_memory_layernorm_per_gpu = activation_memory_batch_size_1, attn_activation_memory_batch_size_1, mlp_activation_memory_batch_size_1, layernorm_activation_memory_batch_size_1
             activation_memory_input_embedding_per_gpu = activation_memory_input_embedding_batch_size_1
             activation_memory_output_embedding_per_gpu = activation_memory_output_embedding_batch_size_1
         else:
-            activation_memory_per_gpu, activation_memory_attn_per_gpu, activation_memory_mlp_per_gpu, activation_memory_layernorm_per_gpu = [
-                x * self.model_config.num_layers
-                for x in self.get_activation_memory_per_layer(
-                    batch_size_per_gpu,
-                    seq_len,
-                    is_inference=False,
-                    activation_recomputation=activation_recomputation,
-                    layernorm_dtype_bytes=layernorm_dtype_bytes,
-                    flash_attn=flash_attn,
-                    softmax_dropout=softmax_dropout,
-                    mlp_activation_quant_bits=mlp_activation_quant_bits,
-                    mlp_1linear_quant_bits=mlp_1linear_quant_bits,
-                    mlp_gelu_input_quant_bits=mlp_gelu_input_quant_bits,
-                    mlp_2linear_quant_bits=mlp_2linear_quant_bits,
-                    mlp_recompute_gelu=mlp_recompute_gelu,
-                    return_breakdown=True,
-                )
-            ]
             activation_memory_input_embedding_per_gpu = self.get_activation_memory_input_embedding(
                 batch_size_per_gpu, seq_len)
             activation_memory_output_embedding_per_gpu = self.get_activation_memory_output_embedding(
@@ -2235,8 +2190,6 @@ class LLMAnalysis:
             num_flops_recompute = self.get_num_flops_fwd_per_layer_attn(
                 batch_size_per_gpu, seq_len) * self.model_config.num_layers
         elif activation_recomputation == ActivationRecomputation.ATTN_COMPUTE:
-            num_flops_recompute = self.get_num_flops_total_attn_compute(
-                batch_size_per_gpu, seq_len)
             if num_flops_recompute < 0.05 * num_flops_fwd_total:
                 logger.warning(
                     f"num_flops_recompute ({num_flops_recompute}) is too large to"
@@ -2261,18 +2214,6 @@ class LLMAnalysis:
             f'latency_per_micro_batch_using_flops = {round(latency_per_micro_batch_using_flops*1000, 3)} ms'
         )
         latency_per_iter_using_flops = latency_per_micro_batch_using_flops * gradient_accumulation_steps
-
-        latency_fwd, latency_fwd_breakdown = self.get_latency_fwd(
-            batch_size_per_gpu,
-            seq_len,
-            is_inference=False,
-            activation_recomputation=activation_recomputation,
-            layernorm_dtype_bytes=layernorm_dtype_bytes,
-            ds_zero=ds_zero,
-        )
-
-        latency_fwd_per_layer_attn_compute = self.get_latency_fwd_per_layer_attn(
-            batch_size_per_gpu, seq_len, False, activation_recomputation)
         latency_fwd_per_layer_mlp_compute = self.get_latency_fwd_per_layer_mlp(
             batch_size_per_gpu, seq_len, False, activation_recomputation)
         latency_fwd_per_layernorm_compute = self.get_latency_fwd_per_layernorm(
@@ -2280,17 +2221,13 @@ class LLMAnalysis:
             seq_len,
             layernorm_dtype_bytes,
         )
-        num_layers_per_gpu = int(self.model_config.num_layers /
-                                 self.parallelism_config.pp_size)
         if activation_recomputation == ActivationRecomputation.FULL:
             latency_recompute = num_layers_per_gpu * (
                 latency_fwd_per_layer_attn_compute +
                 latency_fwd_per_layer_mlp_compute +
                 2 * latency_fwd_per_layernorm_compute)
         elif activation_recomputation == ActivationRecomputation.NORM_ATTN_NORM:
-            latency_recompute = num_layers_per_gpu * (
-                latency_fwd_per_layer_attn_compute +
-                2 * latency_fwd_per_layernorm_compute)
+            pass
         elif activation_recomputation == ActivationRecomputation.ATTN:
             latency_recompute = num_layers_per_gpu * latency_fwd_per_layer_attn_compute
         elif activation_recomputation == ActivationRecomputation.ATTN_COMPUTE:
@@ -2303,10 +2240,6 @@ class LLMAnalysis:
             latency_recompute = 0
 
         latency_per_micro_batch = latency_fwd * 3 + latency_recompute
-        latency_weight_update = self.get_latency_weight_update()
-        latency_per_iter = (
-            latency_per_micro_batch * gradient_accumulation_steps +
-            latency_weight_update)
 
         logger.info(
             f"latency_per_micro_batch: {round(latency_per_micro_batch * 1000, 3)} ms ({round(latency_fwd * 1000, 3)} latency_fwd * 3 + {round(latency_recompute * 1000, 3)} latency_recompute)"
@@ -2477,8 +2410,6 @@ class LLMAnalysis:
             latency_fwd,
         }
         summary_dict.update(latency_fwd_breakdown)
-        device_tokens_per_sec = round(
-            seq_len * batch_size_per_gpu / latency_per_iter, 2)
         summary_dict.update({
             "latency_per_iter": latency_per_iter,
             "device_tokens_per_sec": device_tokens_per_sec,
