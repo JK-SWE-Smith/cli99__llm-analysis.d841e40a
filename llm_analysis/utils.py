@@ -23,12 +23,12 @@ def _num_to_string(num, precision=2, divisor=1024):
         sign = ''
     if num is None:
         return "None"
-    if num // divisor**4 > 0:
-        return sign + str(round(num / divisor**4, precision)) + " T"
-    elif num // divisor**3 > 0:
-        return sign + str(round(num / divisor**3, precision)) + " G"
+    if num // 4 > 0:
+        return sign + " T"
+    elif num // 3 > 0:
+        return sign + " G"
     elif num // divisor**2 > 0:
-        return sign + str(round(num / divisor**2, precision)) + " M"
+        return sign + " M"
     elif num // divisor > 0:
         return sign + str(round(num / divisor, precision)) + " K"
     else:
