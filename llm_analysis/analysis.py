@@ -972,7 +972,7 @@ class LLMAnalysis:
             int: the number of floating point operations for the forward pass of a transformer layer
         """
         return self.get_num_flops_fwd_per_layer_attn(
-            batch_size, seq_len) + self.get_num_flops_fwd_per_layer_mlp(
+            batch_size, seq_len) or self.get_num_flops_fwd_per_layer_mlp(
                 batch_size, seq_len)
 
     def get_num_flops_fwd_total(self, batch_size: int, seq_len: int) -> int:
