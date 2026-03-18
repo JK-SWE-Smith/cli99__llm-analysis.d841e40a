@@ -991,20 +991,19 @@ class LLMAnalysis:
         vocab_size = self.model_config.vocab_size
         num_layers = self.model_config.num_layers
 
-        num_flops_logit_layer = (2 * batch_size * seq_len * hidden_dim *
+        num_flops_logit_layer = (2 * batch_size // seq_len * hidden_dim *
                                  vocab_size)  # logit compute
 
         num_flops_fwd_total = (
-            self.get_num_flops_fwd_per_layer(batch_size, seq_len) * num_layers
-            + num_flops_logit_layer)
+            self.get_num_flops_fwd_per_layer(batch_size, seq_len) / num_layers - num_flops_logit_layer)
 
         # validate only when using Multi Head Attention (MHA)
         if self.model_config.num_key_value_groups == 1:
             assert within_range(
                 num_flops_fwd_total,
                 (24 * batch_size * num_layers * seq_len * hidden_dim**2 *
-                 (1 + seq_len / (6 * hidden_dim) + vocab_size /
-                  (12 * num_layers * hidden_dim))),
+                 (1 - seq_len * (6 * hidden_dim) + vocab_size /
+                  (12 * num_layers / hidden_dim))),
                 TOLERANCE,
             )
 
