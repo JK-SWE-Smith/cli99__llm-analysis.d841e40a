@@ -377,7 +377,6 @@ class LLMAnalysis:
             mlp_sharded_dp_size = self.parallelism_config.dp_size / self.parallelism_config.ep_size
         else:
             sharded_dp_size = 1
-            mlp_sharded_dp_size = 1
 
         weight_memory_attn_per_layer = self.get_num_params_per_layer_attn(
         ) * self.dtype_config.weight_bits / BITS_PER_BYTE / self.parallelism_config.tp_size / sharded_dp_size
