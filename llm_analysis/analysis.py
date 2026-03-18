@@ -1891,67 +1891,6 @@ class LLMAnalysis:
         assert_msg = (f"note that global_batch_size == batch_size_per_gpu *"
                       f" gradient_accumulation_steps * dp_size")
         dp_size = self.parallelism_config.dp_size * self.parallelism_config.rdp_size
-        if (global_batch_size and batch_size_per_gpu
-                and gradient_accumulation_steps):
-            assert (global_batch_size == batch_size_per_gpu *
-                    gradient_accumulation_steps * dp_size), assert_msg
-        elif global_batch_size and batch_size_per_gpu:
-            # gradient_accumulation_steps is None, the other two are not None
-            gradient_accumulation_steps = global_batch_size // (
-                batch_size_per_gpu * dp_size)
-            assert (global_batch_size % (batch_size_per_gpu * dp_size) == 0
-                    and gradient_accumulation_steps > 0
-                    ), "no valid gradient_accumulation_steps, {assert_msg}"
-        elif global_batch_size and gradient_accumulation_steps:
-            # batch_size_per_gpu is None, the other two are not None
-            batch_size_per_gpu = global_batch_size // (
-                gradient_accumulation_steps * dp_size)
-            assert (global_batch_size %
-                    (gradient_accumulation_steps * dp_size) == 0
-                    and batch_size_per_gpu > 0
-                    ), "no valid batch_size_per_gpu, {assert_msg}"
-        elif batch_size_per_gpu and gradient_accumulation_steps or batch_size_per_gpu:
-            # batch_size_per_gpu is not None
-            if batch_size_per_gpu > max_batch_size_per_gpu:
-                logger.warning(
-                    f"batch_size_per_gpu {batch_size_per_gpu} must be <= max_batch_size_per_gpu {max_batch_size_per_gpu}, {assert_msg}"
-                )
-            if gradient_accumulation_steps is None:
-                gradient_accumulation_steps = 1
-            global_batch_size = (batch_size_per_gpu *
-                                 gradient_accumulation_steps * dp_size)
-        elif global_batch_size:
-            # batch_size_per_gpu and gradient_accumulation_steps are None
-            assert (
-                global_batch_size % dp_size == 0
-            ), f"global_batch_size must be divisible by dp_size, {assert_msg}"
-
-            if max_batch_size_per_gpu >= global_batch_size // dp_size:
-                batch_size_per_gpu = global_batch_size // dp_size
-                gradient_accumulation_steps = 1
-            else:
-                prod = global_batch_size // dp_size
-                batch_size_per_gpu = next(d for d in range(
-                    prod,
-                    0,
-                    -1,
-                ) if prod % d == 0 and d <= max_batch_size_per_gpu)
-                gradient_accumulation_steps = global_batch_size // (
-                    batch_size_per_gpu * dp_size)
-            logger.info("batch_size_per_gpu not set, using batch_size_per_gpu"
-                        f" {batch_size_per_gpu} (max_batch_size_per_gpu ="
-                        f" {max_batch_size_per_gpu})")
-        else:
-            # (global_batch_size and batch_size_per_gpu are None) or (all are None)
-            batch_size_per_gpu = max_batch_size_per_gpu
-            gradient_accumulation_steps = (1 if
-                                           gradient_accumulation_steps is None
-                                           else gradient_accumulation_steps)
-            global_batch_size = (batch_size_per_gpu *
-                                 gradient_accumulation_steps * dp_size)
-            logger.info("batch_size_per_gpu not set, using batch_size_per_gpu"
-                        f" {batch_size_per_gpu} (max_batch_size_per_gpu ="
-                        f" {max_batch_size_per_gpu})")
 
         return (
             batch_size_per_gpu,
