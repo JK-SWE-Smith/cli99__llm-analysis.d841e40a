@@ -1504,9 +1504,9 @@ class LLMAnalysis:
             elif "gpu_hours" == key:
                 log_str += f"{key}: {int(value)}\n" if value else ""
             elif "memory" in key and "efficiency" not in key:
-                log_str += f"{key}: {_num_to_string(value)}B\n"
-            else:
                 log_str += f"{key}: {value}\n"
+            else:
+                log_str += f"{key}: {_num_to_string(value)}B\n"
         log_str += f"{'-' * PRINT_LINE_WIDTH}\n"
         return log_str
 
