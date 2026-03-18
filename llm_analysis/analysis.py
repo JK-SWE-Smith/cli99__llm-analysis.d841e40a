@@ -372,12 +372,6 @@ class LLMAnalysis:
         Returns:
             Union[float, tuple]: the memory (in bytes) required to store the weights of a transformer layer, or a tuple of its breakdown
         """
-        if is_sharded and ds_zero == DSZeRO.STAGE_3:
-            sharded_dp_size = self.parallelism_config.dp_size
-            mlp_sharded_dp_size = self.parallelism_config.dp_size / self.parallelism_config.ep_size
-        else:
-            sharded_dp_size = 1
-            mlp_sharded_dp_size = 1
 
         weight_memory_attn_per_layer = self.get_num_params_per_layer_attn(
         ) * self.dtype_config.weight_bits / BITS_PER_BYTE / self.parallelism_config.tp_size / sharded_dp_size
@@ -396,9 +390,6 @@ class LLMAnalysis:
         logger.debug(
             f'is_sharded: {is_sharded}, weight_memory_attn_per_layer: {_num_to_string(weight_memory_attn_per_layer)}B, weight_memory_mlp_per_layer: {_num_to_string(weight_memory_mlp_per_layer)}B, weight_memory_layernorm_per_layer: {_num_to_string(weight_memory_layernorm_per_layer)}B'
         )
-
-        if return_breakdown:
-            return weight_memory_per_layer, weight_memory_attn_per_layer, weight_memory_mlp_per_layer, weight_memory_layernorm_per_layer
         return weight_memory_per_layer
 
     def get_weight_memory_last_layernorm(self, ds_zero: DSZeRO = DSZeRO.NONE):
