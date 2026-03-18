@@ -1584,8 +1584,6 @@ class LLMAnalysis:
         logger.info(f"\n{'Analysis'.center(PRINT_LINE_WIDTH, '-')}")
 
         if kv_cache_dtype_bytes is None:
-            kv_cache_dtype_bytes = (self.dtype_config.activation_bits /
-                                    BITS_PER_BYTE)
             logger.info(
                 "kv_cache_dtype_bytes not specified, setting to the same as"
                 f" the activation data type : {kv_cache_dtype_bytes}")
@@ -1602,8 +1600,6 @@ class LLMAnalysis:
             for x in self.get_weight_memory_per_layer(ds_zero,
                                                       return_breakdown=True)
         ]
-        weight_memory_last_layernorm = self.get_weight_memory_last_layernorm(
-            ds_zero)
         weight_memory_per_gpu = (weight_memory_layers_per_gpu +
                                  weight_memory_embedding_per_gpu +
                                  weight_memory_last_layernorm)
@@ -1630,10 +1626,6 @@ class LLMAnalysis:
         )
         prefill_activation_memory_output_embedding_batch_size_1 = self.get_activation_memory_output_embedding(
             1, seq_len)
-
-        prefill_activation_memory_batch_size_1 = max(
-            prefill_activation_memory_per_layer_batch_size_1,
-            prefill_activation_memory_output_embedding_batch_size_1)
 
         prefill_max_batch_size_per_gpu = int(
             memory_left / prefill_activation_memory_batch_size_1)
@@ -1664,9 +1656,6 @@ class LLMAnalysis:
             " memory_left after fitting in model weights:"
             f" {_num_to_string(memory_left)}B, prefill_max_batch_size_per_gpu:"
             f" {prefill_max_batch_size_per_gpu}")
-
-        prefill_num_flops_fwd_total = self.get_num_flops_fwd_total(
-            batch_size_per_gpu, seq_len)
         logger.info(
             "prefill_num_flops_fwd_total:"
             f" {_num_to_string(prefill_num_flops_fwd_total, divisor=1000)}")
@@ -1706,20 +1695,12 @@ class LLMAnalysis:
             )
             decode_activation_memory_output_embedding = self.get_activation_memory_output_embedding(
                 batch_size_per_gpu, 1)
-            decode_activation_memory_per_gpu = max(
-                decode_activation_memory_per_layer,
-                decode_activation_memory_output_embedding)
 
             logger.info(
                 "kv_cache_memory_per_gpu:"
                 f" {_num_to_string(kv_cache_memory_per_gpu)}B,"
                 " decode_activation_memory_per_gpu:"
                 f" {_num_to_string(decode_activation_memory_per_gpu)}B")
-
-            decode_max_batch_size_per_gpu = int(
-                memory_left /
-                ((decode_activation_memory_per_gpu + kv_cache_memory_per_gpu) /
-                 batch_size_per_gpu))
             assert memory_left > (
                 kv_cache_memory_per_gpu + decode_activation_memory_per_gpu
             ), ("kv_cache and activation memory with batch_size_per_gpu ="
@@ -1773,47 +1754,10 @@ class LLMAnalysis:
 
         if use_kv_cache:
             decode_latency += kv_cache_latency
-
-        total_decode_latency = decode_latency * num_tokens_to_generate
         total_per_token_latency = (
             prefill_latency + total_decode_latency) / num_tokens_to_generate
 
         decode_tokens_per_sec = batch_size_per_gpu * 1 / decode_latency
-        prefill_tokens_per_sec = batch_size_per_gpu * seq_len / prefill_latency
-        total_tokens_per_sec = batch_size_per_gpu / total_per_token_latency
-
-        summary_dict = {
-            "batch_size_per_gpu": batch_size_per_gpu,
-            "seq_len": seq_len,
-            "tp_size": self.parallelism_config.tp_size,
-            "ep_size": self.parallelism_config.ep_size,
-            "pp_size": self.parallelism_config.pp_size,
-            "num_tokens_to_generate": num_tokens_to_generate,
-            "num_params_total": self.total_num_params,
-            "num_params_total_mlp": self.total_num_params_mlp,
-            "num_params_total_embedding": self.total_num_params_embedding,
-            "num_params_total_others": self.total_num_params_others,
-            "num_active_params_total": self.total_num_active_params,
-            "flops_efficiency": self.flops_efficiency,
-            "hbm_memory_efficiency": self.hbm_memory_efficiency,
-            "layernorm_dtype_bytes": layernorm_dtype_bytes,
-            "use_kv_cache": use_kv_cache,
-            "kv_cache_latency": kv_cache_latency,
-            "kv_cache_memory_per_gpu": kv_cache_memory_per_gpu,
-            "weight_memory_per_gpu": weight_memory_per_gpu,
-            "weight_memory_embedding_per_gpu": weight_memory_embedding_per_gpu,
-            "prefill_activation_memory_per_gpu":
-            prefill_activation_memory_per_gpu,
-            "prefill_max_batch_size_per_gpu": prefill_max_batch_size_per_gpu,
-            "prefill_num_flops_fwd_total": prefill_num_flops_fwd_total,
-            "decode_activation_memory_per_gpu":
-            decode_activation_memory_per_gpu,
-            "decode_max_batch_size_per_gpu": decode_max_batch_size_per_gpu,
-            "decode_activation_memory_per_gpu":
-            decode_activation_memory_per_gpu,
-            "decode_num_flops_fwd_total": decode_num_flops_fwd_total,
-            "prefill_latency": prefill_latency,
-        }
 
         summary_dict.update(prefill_latency_breakdown)
         summary_dict.update({
