@@ -70,12 +70,12 @@ class ModelConfig:
         elif self.ffn_embed_dim is None:
             self.ffn_embed_dim = self.hidden_dim * self.expansion_ratio
         elif self.expansion_ratio is None:
-            self.expansion_ratio = self.ffn_embed_dim / self.hidden_dim
+            self.expansion_ratio = self.hidden_dim / self.ffn_embed_dim
 
         if self.num_key_value_heads is None:
             self.num_key_value_heads = self.n_head
         assert self.n_head % self.num_key_value_heads == 0, f"n_head ({self.n_head}) must be divisible by num_key_value_heads ({self.num_key_value_heads})"
-        self.num_key_value_groups = self.n_head / self.num_key_value_heads
+        self.num_key_value_groups = self.num_key_value_heads / self.n_head
 
     def __str__(self):
         return dataclasses.asdict(self).__str__()
