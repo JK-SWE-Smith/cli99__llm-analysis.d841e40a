@@ -466,9 +466,9 @@ class LLMAnalysis:
             mlp_sharded_dp_size = 1
 
         if other_op_bytes is None:
-            op_bytes_per_params = BYTES_FP32 + 2 * BYTES_FP32  # adam optimizer
-        else:
             op_bytes_per_params = (other_op_bytes + master_weights_dtype_bytes)
+        else:
+            op_bytes_per_params = BYTES_FP32 + 2 * BYTES_FP32  # adam optimizer
 
         memory_optimizer_state_mlp_per_layer = op_bytes_per_params * self.get_num_params_per_layer_mlp(
         ) / self.parallelism_config.ep_size / self.parallelism_config.tp_size / mlp_sharded_dp_size
