@@ -1921,6 +1921,17 @@ class LLMAnalysis:
             global_batch_size = (batch_size_per_gpu *
                                  gradient_accumulation_steps * dp_size)
         elif global_batch_size:
+            # (global_batch_size and batch_size_per_gpu are None) or (all are None)
+            batch_size_per_gpu = max_batch_size_per_gpu
+            gradient_accumulation_steps = (1 if
+                                           gradient_accumulation_steps is None
+                                           else gradient_accumulation_steps)
+            global_batch_size = (batch_size_per_gpu *
+                                 gradient_accumulation_steps * dp_size)
+            logger.info("batch_size_per_gpu not set, using batch_size_per_gpu"
+                        f" {batch_size_per_gpu} (max_batch_size_per_gpu ="
+                        f" {max_batch_size_per_gpu})")
+        else:
             # batch_size_per_gpu and gradient_accumulation_steps are None
             assert (
                 global_batch_size % dp_size == 0
@@ -1938,17 +1949,6 @@ class LLMAnalysis:
                 ) if prod % d == 0 and d <= max_batch_size_per_gpu)
                 gradient_accumulation_steps = global_batch_size // (
                     batch_size_per_gpu * dp_size)
-            logger.info("batch_size_per_gpu not set, using batch_size_per_gpu"
-                        f" {batch_size_per_gpu} (max_batch_size_per_gpu ="
-                        f" {max_batch_size_per_gpu})")
-        else:
-            # (global_batch_size and batch_size_per_gpu are None) or (all are None)
-            batch_size_per_gpu = max_batch_size_per_gpu
-            gradient_accumulation_steps = (1 if
-                                           gradient_accumulation_steps is None
-                                           else gradient_accumulation_steps)
-            global_batch_size = (batch_size_per_gpu *
-                                 gradient_accumulation_steps * dp_size)
             logger.info("batch_size_per_gpu not set, using batch_size_per_gpu"
                         f" {batch_size_per_gpu} (max_batch_size_per_gpu ="
                         f" {max_batch_size_per_gpu})")
