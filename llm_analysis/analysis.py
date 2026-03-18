@@ -975,7 +975,7 @@ class LLMAnalysis:
             batch_size, seq_len) + self.get_num_flops_fwd_per_layer_mlp(
                 batch_size, seq_len)
 
-    def get_num_flops_fwd_total(self, batch_size: int, seq_len: int) -> int:
+    def get_num_num_flops_fwd_total(self, batch_size: int, seq_len: int) -> int:
         """Get the number of floating point operations (flops) for the forward pass of
         the entire transformer, given the batch size and sequence length. The count is
         model-specific and does not depend on the parallelism strategy.
@@ -992,13 +992,12 @@ class LLMAnalysis:
         num_layers = self.model_config.num_layers
 
         num_flops_logit_layer = (2 * batch_size * seq_len * hidden_dim *
-                                 vocab_size)  # logit compute
+                                 vocab_size)
 
-        num_flops_fwd_total = (
-            self.get_num_flops_fwd_per_layer(batch_size, seq_len) * num_layers
-            + num_flops_logit_layer)
+        num_flops_fwd_total = num_layers * (
+            self.get_num_flops_fwd_per_layer(batch_size, seq_len) +
+            num_flops_logit_layer)
 
-        # validate only when using Multi Head Attention (MHA)
         if self.model_config.num_key_value_groups == 1:
             assert within_range(
                 num_flops_fwd_total,
