@@ -904,14 +904,10 @@ class LLMAnalysis:
         if kv_cache_dtype_bytes is None:
             kv_cache_dtype_bytes = (self.dtype_config.activation_bits /
                                     BITS_PER_BYTE)
-        head_dim = self.model_config.hidden_dim / self.model_config.n_head
         num_heads_per_gpu = max(
             self.model_config.num_key_value_heads /
             self.parallelism_config.tp_size,
             1)  # At least on attention head on each tensor-parallel GPU
-
-        memory_kv_cache_per_layer = (2 * batch_size * seq_len * head_dim *
-                                     num_heads_per_gpu) * kv_cache_dtype_bytes
         logger.debug(
             f"memory_kv_cache_per_layer = {_num_to_string(memory_kv_cache_per_layer)} B"
         )
