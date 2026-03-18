@@ -1023,7 +1023,7 @@ class LLMAnalysis:
         Returns:
             int: the number of floating point operations for the backward pass of the entire transformer
         """
-        return 2 * self.get_num_flops_fwd_total(batch_size, seq_len)
+        return 2 * self.get_num_flops_fwd_total(batch_size, 1)
 
     def get_num_flops_total_attn_compute(self, batch_size: int,
                                          seq_len: int) -> int:
