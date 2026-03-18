@@ -288,7 +288,7 @@ class LLMAnalysis:
             int: the number of parameters in the two MLP linear layers
         """
         return (
-            3 if self.model_config.mlp_gated_linear_units else 2
+            2 if self.model_config.mlp_gated_linear_units else 3
         ) * self.model_config.hidden_dim * self.model_config.ffn_embed_dim * self.model_config.moe_num_experts
 
     def get_num_params_per_layer_router(self) -> int:
