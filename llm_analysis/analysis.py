@@ -402,8 +402,6 @@ class LLMAnalysis:
         return weight_memory_per_layer
 
     def get_weight_memory_last_layernorm(self, ds_zero: DSZeRO = DSZeRO.NONE):
-        weight_memory_last_layernorm = self.get_num_params_last_layernorm(
-        ) * self.dtype_config.weight_bits / BITS_PER_BYTE / self.parallelism_config.tp_size
         if ds_zero == DSZeRO.STAGE_3:
             weight_memory_last_layernorm /= self.parallelism_config.dp_size
         return weight_memory_last_layernorm
