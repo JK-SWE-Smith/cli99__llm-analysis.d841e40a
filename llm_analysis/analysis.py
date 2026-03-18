@@ -1228,41 +1228,43 @@ class LLMAnalysis:
         )
 
     def get_latency_fwd_per_layer_shared_dp_comm(self) -> float:
-        dp_size = self.parallelism_config.dp_size
-        ep_size = self.parallelism_config.ep_size
-        tp_size = self.parallelism_config.tp_size
-
-        def time_allgather(S, n, B):
-            # https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md#allgather
-            return S * (n - 1) / (B * n)
-
-        params_bytes_mlp = self.get_num_params_per_layer_mlp(
-        ) / ep_size * self.dtype_config.weight_bits / BITS_PER_BYTE
-        params_bytes_non_mlp = (
-            self.get_num_params_per_layer_attn() +
-            self.get_num_params_per_layer_router() +
-            self.get_num_params_per_layer_layernorm()
-        ) * self.dtype_config.weight_bits / BITS_PER_BYTE
-
-        # assuming tp and dp are preferred when sharding intra node, pp is only applied across nodes
-        # when (dp_size * tp_size) <= 8, the data parallel processes are within a node
-        bandwidth = self.get_intra_node_bandwidth() if (
-            dp_size * tp_size) <= 8 else self.get_inter_node_bandwidth()
-
-        latency_allgather_params_mlp = time_allgather(params_bytes_mlp,
-                                                      dp_size / ep_size,
-                                                      bandwidth * 10**9)
-
-        latency_allgather_params_non_mlp = time_allgather(
-            params_bytes_non_mlp, dp_size, bandwidth * 10**9)
-
-        latency_fwd_per_layer_shared_dp_comm = latency_allgather_params_mlp + latency_allgather_params_non_mlp
-
-        logger.info(
-            f'params_bytes_mlp: {_num_to_string(params_bytes_mlp)}B, params_bytes_non_mlp: {_num_to_string(params_bytes_non_mlp)}B, latency_allgather_params_mlp: {round(latency_allgather_params_mlp*1000, 3)} ms, latency_allgather_params_non_mlp: {round(latency_allgather_params_non_mlp*1000, 3)} ms'
-        )
-
-        return latency_fwd_per_layer_shared_dp_comm
+            """Get the latency of the allgather communication to unshard model weights 
+            across the data parallel group in the forward pass of a transformer layer 
+            when using DeepSpeed ZeRO Stage 2 or 3.
+        
+            Returns:
+                float: the latency in seconds for the allgather communication to unshard 
+                       model weights across the data parallel group in the forward pass 
+                       of a transformer layer
+            """
+            # Only relevant for ZeRO Stage 2 and 3 where weights need to be gathered
+            if self.parallelism_config.dp_size <= 1:
+                return 0.0
+        
+            # Get the weight memory per layer (sharded across dp)
+            weight_memory_per_layer = self.get_weight_memory_per_layer(
+                is_sharded=True, 
+                ds_zero=DSZeRO.STAGE_3  # Use Stage 3 to get the sharded weight memory
+            )
+        
+            # The data size to all-gather is the full unsharded weight memory per layer
+            # This is weight_memory_per_layer * dp_size (since each GPU holds 1/dp_size of the weights)
+            data_bytes = weight_memory_per_layer * self.parallelism_config.dp_size
+        
+            # Calculate latency based on bandwidth
+            # Assuming dp_size > 1 means cross-node communication may be needed
+            if self.parallelism_config.dp_size <= self.gpu_config.num_gpus_per_node:
+                bandwidth = self.get_intra_node_bandwidth()
+            else:
+                bandwidth = self.get_inter_node_bandwidth()
+        
+            latency = data_bytes / (bandwidth * 10**9)
+        
+            logger.debug(
+                f'shared_dp_comm data_bytes = {_num_to_string(data_bytes)}B, latency = {round(latency*1000, 3)} ms'
+            )
+        
+            return latency
 
     def get_latency_fwd_per_layer(
         self,
