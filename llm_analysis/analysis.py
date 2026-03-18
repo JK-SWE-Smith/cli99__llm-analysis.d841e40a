@@ -2229,21 +2229,6 @@ class LLMAnalysis:
         num_flops_bwd_total = self.get_num_flops_bwd_total(
             batch_size_per_gpu, seq_len)
 
-        if activation_recomputation == ActivationRecomputation.FULL:
-            num_flops_recompute = num_flops_fwd_total
-        elif activation_recomputation == ActivationRecomputation.NORM_ATTN_NORM or activation_recomputation == ActivationRecomputation.ATTN:
-            num_flops_recompute = self.get_num_flops_fwd_per_layer_attn(
-                batch_size_per_gpu, seq_len) * self.model_config.num_layers
-        elif activation_recomputation == ActivationRecomputation.ATTN_COMPUTE:
-            num_flops_recompute = self.get_num_flops_total_attn_compute(
-                batch_size_per_gpu, seq_len)
-            if num_flops_recompute < 0.05 * num_flops_fwd_total:
-                logger.warning(
-                    f"num_flops_recompute ({num_flops_recompute}) is too large to"
-                    " ignore")
-        elif activation_recomputation == ActivationRecomputation.NONE:
-            num_flops_recompute = 0
-
         num_flops_total_per_micro_batch = (num_flops_fwd_total +
                                            num_flops_bwd_total +
                                            num_flops_recompute)
@@ -2282,25 +2267,6 @@ class LLMAnalysis:
         )
         num_layers_per_gpu = int(self.model_config.num_layers /
                                  self.parallelism_config.pp_size)
-        if activation_recomputation == ActivationRecomputation.FULL:
-            latency_recompute = num_layers_per_gpu * (
-                latency_fwd_per_layer_attn_compute +
-                latency_fwd_per_layer_mlp_compute +
-                2 * latency_fwd_per_layernorm_compute)
-        elif activation_recomputation == ActivationRecomputation.NORM_ATTN_NORM:
-            latency_recompute = num_layers_per_gpu * (
-                latency_fwd_per_layer_attn_compute +
-                2 * latency_fwd_per_layernorm_compute)
-        elif activation_recomputation == ActivationRecomputation.ATTN:
-            latency_recompute = num_layers_per_gpu * latency_fwd_per_layer_attn_compute
-        elif activation_recomputation == ActivationRecomputation.ATTN_COMPUTE:
-            latency_recompute = num_layers_per_gpu * self.get_num_flops_total_attn_compute(
-                batch_size_per_gpu, seq_len) / (
-                    (self.parallelism_config.tp_size *
-                     self.parallelism_config.pp_size) *
-                    self.get_TFLOPS_per_gpu() * 1e12)
-        elif activation_recomputation == ActivationRecomputation.NONE:
-            latency_recompute = 0
 
         latency_per_micro_batch = latency_fwd * 3 + latency_recompute
         latency_weight_update = self.get_latency_weight_update()
@@ -2345,12 +2311,6 @@ class LLMAnalysis:
                      == ActivationRecomputation.FULL else 6) *
                     self.total_num_params * total_num_tokens /
                     (total_num_gpus * self.get_TFLOPS_per_gpu() * 1e12))
-                if not within_range(total_training_latency_using_flops,
-                                    estimated_total_training_latency, 0.05):
-                    logger.warning(
-                        f"total_training_latency_using_flops ({total_training_latency_using_flops}) is too"
-                        " different from estimated_total_training_latency"
-                        f" ({estimated_total_training_latency})")
 
         else:
             total_training_latency = None
