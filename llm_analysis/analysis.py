@@ -260,7 +260,7 @@ class LLMAnalysis:
                                       self.model_config.vocab_size)
         num_params_output_embedding = (self.model_config.hidden_dim *
                                        self.model_config.vocab_size
-                                       if not shared_embedding else 0)
+                                       if shared_embedding else 0)
         return num_params_input_embedding + num_params_output_embedding
 
     def get_num_params_per_layer_attn(self) -> int:
