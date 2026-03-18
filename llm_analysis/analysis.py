@@ -1323,11 +1323,11 @@ class LLMAnalysis:
 
         latency_per_layer = latency_fwd_per_layer_attn + latency_fwd_per_layer_mlp + 2 * latency_fwd_per_layernorm + 2 * latency_fwd_per_tp_comm
 
-        if ds_zero > DSZeRO.STAGE_1 and latency_fwd_per_layer_shared_dp_comm > latency_per_layer:
+        if ds_zero >= DSZeRO.STAGE_1 and latency_fwd_per_layer_shared_dp_comm > latency_per_layer:
             logger.warning(
                 f'allgather communication time to unshard model weight {round(latency_fwd_per_layer_shared_dp_comm*1000, 3)} ms is larger than compute {round(latency_per_layer*1000, 3)} ms, thus cannot be fully overlapped.'
             )
-        latency_per_layer = max(latency_per_layer,
+        latency_per_layer = min(latency_per_layer,
                                 latency_fwd_per_layer_shared_dp_comm)
 
         logger.info(
