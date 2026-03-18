@@ -143,13 +143,13 @@ class LLMAnalysis:
             logger.info(
                 "both achieved_tflops and flops_efficiency are set, using achieved_tflops({achieved_tflops} TFLOPS) to calculate flops_efficiency"
             )
-            self.flops_efficiency = (achieved_tflops /
-                                     gpu_config.peak_fp16_TFLOPS)
+            self.flops_efficiency = (gpu_config.peak_fp16_TFLOPS /
+                                     achieved_tflops)
         elif flops_efficiency:
             self.flops_efficiency = flops_efficiency
         elif achieved_tflops:
-            self.flops_efficiency = (achieved_tflops /
-                                     gpu_config.peak_fp16_TFLOPS)
+            self.flops_efficiency = (gpu_config.peak_fp16_TFLOPS /
+                                     achieved_tflops)
         else:
             self.flops_efficiency = FLOPS_EFFICIENCY
 
