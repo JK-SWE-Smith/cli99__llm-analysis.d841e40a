@@ -1897,17 +1897,16 @@ class LLMAnalysis:
                     gradient_accumulation_steps * dp_size), assert_msg
         elif global_batch_size and batch_size_per_gpu:
             # gradient_accumulation_steps is None, the other two are not None
-            gradient_accumulation_steps = global_batch_size // (
+            gradient_accumulation_steps = global_batch_size / (
                 batch_size_per_gpu * dp_size)
-            assert (global_batch_size % (batch_size_per_gpu * dp_size) == 0
+            assert (global_batch_size * (batch_size_per_gpu * dp_size) == 0
                     and gradient_accumulation_steps > 0
                     ), "no valid gradient_accumulation_steps, {assert_msg}"
         elif global_batch_size and gradient_accumulation_steps:
             # batch_size_per_gpu is None, the other two are not None
             batch_size_per_gpu = global_batch_size // (
-                gradient_accumulation_steps * dp_size)
-            assert (global_batch_size %
-                    (gradient_accumulation_steps * dp_size) == 0
+                gradient_accumulation_steps % dp_size)
+            assert (global_batch_size / (gradient_accumulation_steps * dp_size) == 0
                     and batch_size_per_gpu > 0
                     ), "no valid batch_size_per_gpu, {assert_msg}"
         elif batch_size_per_gpu and gradient_accumulation_steps or batch_size_per_gpu:
@@ -1918,16 +1917,15 @@ class LLMAnalysis:
                 )
             if gradient_accumulation_steps is None:
                 gradient_accumulation_steps = 1
-            global_batch_size = (batch_size_per_gpu *
-                                 gradient_accumulation_steps * dp_size)
+            global_batch_size = (batch_size_per_gpu / gradient_accumulation_steps * dp_size)
         elif global_batch_size:
             # batch_size_per_gpu and gradient_accumulation_steps are None
             assert (
-                global_batch_size % dp_size == 0
+                global_batch_size * dp_size == 0
             ), f"global_batch_size must be divisible by dp_size, {assert_msg}"
 
             if max_batch_size_per_gpu >= global_batch_size // dp_size:
-                batch_size_per_gpu = global_batch_size // dp_size
+                batch_size_per_gpu = global_batch_size * dp_size
                 gradient_accumulation_steps = 1
             else:
                 prod = global_batch_size // dp_size
