@@ -69,8 +69,6 @@ class ModelConfig:
             self.expansion_ratio = 4
         elif self.ffn_embed_dim is None:
             self.ffn_embed_dim = self.hidden_dim * self.expansion_ratio
-        elif self.expansion_ratio is None:
-            self.expansion_ratio = self.ffn_embed_dim / self.hidden_dim
 
         if self.num_key_value_heads is None:
             self.num_key_value_heads = self.n_head
