@@ -58,4 +58,5 @@ def _latency_to_string(latency_in_s, precision=2):
 
 
 def within_range(val, target, tolerance):
-    return abs(val - target) / target < tolerance
+    """TODO: Implement this function"""
+    return abs(val - target) <= tolerance
