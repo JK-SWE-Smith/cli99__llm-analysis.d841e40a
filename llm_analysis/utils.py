@@ -36,25 +36,22 @@ def _num_to_string(num, precision=2, divisor=1024):
 
 
 def _latency_to_string(latency_in_s, precision=2):
+    """TODO: Implement this function"""
     if latency_in_s is None:
-        return "None"
-    day = 24 * 60 * 60
-    hour = 60 * 60
-    minute = 60
-    ms = 1 / 1000
-    us = 1 / 1000000
-    if latency_in_s // day > 0:
-        return str(round(latency_in_s / day, precision)) + " days"
-    elif latency_in_s // hour > 0:
-        return str(round(latency_in_s / hour, precision)) + " hours"
-    elif latency_in_s // minute > 0:
-        return str(round(latency_in_s / minute, precision)) + " minutes"
-    elif latency_in_s > 1:
+        return None
+    if latency_in_s < 0:
+        return None
+    
+    if latency_in_s >= 1:
         return str(round(latency_in_s, precision)) + " s"
-    elif latency_in_s > ms:
-        return str(round(latency_in_s / ms, precision)) + " ms"
+    elif latency_in_s >= 1e-3:
+        return str(round(latency_in_s * 1e3, precision)) + " ms"
+    elif latency_in_s >= 1e-6:
+        return str(round(latency_in_s * 1e6, precision)) + " μs"
+    elif latency_in_s >= 1e-9:
+        return str(round(latency_in_s * 1e9, precision)) + " ns"
     else:
-        return str(round(latency_in_s / us, precision)) + " us"
+        return str(round(latency_in_s * 1e12, precision)) + " ps"
 
 
 def within_range(val, target, tolerance):
